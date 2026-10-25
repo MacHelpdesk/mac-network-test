@@ -6,4 +6,14 @@ public enum WiFiAssessment {
     public static func isStrong(rssiDBm: Int, noiseDBm: Int) -> Bool {
         rssiDBm >= minimumRSSI && rssiDBm - noiseDBm >= minimumSNR
     }
+
+    /// One-line reading of the Wi-Fi link. Ethernet is only suggested when Wi-Fi carries the traffic.
+    public static func advice(rssiDBm: Int, noiseDBm: Int, inUse: Bool) -> String {
+        if isStrong(rssiDBm: rssiDBm, noiseDBm: noiseDBm) {
+            return "strong signal: signal strength is not the problem"
+        }
+        return inUse
+            ? "weak or noisy signal: move closer to the access point, or use Ethernet"
+            : "weak or noisy signal, but Wi-Fi is not carrying traffic now, so it does not affect this check"
+    }
 }

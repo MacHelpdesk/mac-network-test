@@ -40,10 +40,7 @@ struct Check: ParsableCommand {
         print("    \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm (SNR \(wifi.rssiDBm - wifi.noiseDBm) dB), "
             + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
         print("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")
-        let strong = WiFiAssessment.isStrong(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm)
-        print(strong
-            ? "    → strong signal: signal strength is not the problem"
-            : "    → weak or noisy signal: move closer to the access point, or use Ethernet")
+        print("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
     }
 
     /// Returns whether this Mac was busy; unreadable counters count as not busy (nothing to flag).

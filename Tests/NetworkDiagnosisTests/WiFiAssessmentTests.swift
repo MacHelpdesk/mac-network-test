@@ -11,4 +11,20 @@ struct WiFiAssessmentTests {
     func `Classifies link strength by signal and SNR`(rssi: Int, noise: Int, strong: Bool) {
         #expect(WiFiAssessment.isStrong(rssiDBm: rssi, noiseDBm: noise) == strong)
     }
+
+    @Test func `Weak Wi-Fi that carries no traffic is not told to switch to Ethernet`() {
+        let text = WiFiAssessment.advice(rssiDBm: -78, noiseDBm: -95, inUse: false)
+        #expect(text.contains("weak"))
+        #expect(!text.contains("Ethernet"))
+    }
+
+    @Test func `Weak Wi-Fi that carries the traffic is told to move closer or use Ethernet`() {
+        let text = WiFiAssessment.advice(rssiDBm: -78, noiseDBm: -95, inUse: true)
+        #expect(text.contains("Ethernet"))
+    }
+
+    @Test(arguments: [true, false])
+    func `Strong Wi-Fi reads as not the problem either way`(inUse: Bool) {
+        #expect(WiFiAssessment.advice(rssiDBm: -40, noiseDBm: -95, inUse: inUse).contains("strong signal"))
+    }
 }

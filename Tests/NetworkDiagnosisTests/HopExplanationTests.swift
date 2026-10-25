@@ -2,9 +2,11 @@ import Testing
 @testable import NetworkDiagnosis
 
 struct HopExplanationTests {
-    @Test func `Local congestion on a wired link does not blame Wi-Fi`() {
+    @Test func `Local congestion off Wi-Fi claims no link type and gives no Wi-Fi advice`() {
+        // Off Wi-Fi covers Ethernet, VPN tunnels, tethering and an unreadable Wi-Fi probe alike.
         let text = HopDiagnosis.explanation(for: .localCongestion, onWiFi: false)
-        #expect(text.contains("wired"))
+        #expect(text.contains("local network"))
+        #expect(!text.contains("wired"))
         #expect(!text.contains("Wi-Fi"))
         #expect(!text.contains("Ethernet"))
     }

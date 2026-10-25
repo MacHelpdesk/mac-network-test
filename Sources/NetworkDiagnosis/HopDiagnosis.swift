@@ -41,7 +41,7 @@ public enum HopDiagnosis {
         case .localCongestion where onWiFi:
             "trouble starts at the gateway: crowded Wi-Fi or an overloaded local network (compare on Ethernet, step 7)"
         case .localCongestion:
-            "trouble starts at the gateway: an overloaded local network or gateway (traffic is on a wired link)"
+            "trouble starts at the gateway: an overloaded local network or gateway"
         case .upstreamProblem:
             "gateway clean, internet not: the problem is past the gateway, and nothing on this Mac fixes it"
         case .gatewayDeprioritizesICMP:
