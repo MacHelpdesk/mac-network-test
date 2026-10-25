@@ -9,16 +9,14 @@ struct CheckError: Error, CustomStringConvertible {
 /// Steps 1, 2, 5 and 6 of the README. Prints no identifiers: no gateway IP, SSID or BSSID.
 struct Check: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Quick check: Wi-Fi link, hop-by-hop ping, MTU, this Mac's own traffic (about 30 s)."
+        abstract: "Quick check: Wi-Fi link, hop-by-hop ping, MTU, this Mac's own traffic (about a minute)."
     )
 
     static let internetHost = "1.1.1.1"
     static let pingCount = 50
-    /// Descending ICMP payloads; 1472 + 28 header bytes = a full 1500-byte packet.
-    static let mtuPayloads = [1472, 1444, 1416, 1396, 1372]
 
     func run() throws {
-        print("mac-network-test \(Version.current) — quick check, about 30 seconds")
+        print("mac-network-test \(Version.current) — quick check, about a minute")
         guard let route = RouteParser.parseDefault(try runCommand("/sbin/route", ["-n", "get", "default"])) else {
             throw CheckError(description: "no default route: this Mac is not connected to a network")
         }
@@ -95,7 +93,7 @@ struct Check: ParsableCommand {
 
     private func reportMTU() throws {
         print("\n[5] Path MTU (don't-fragment pings to \(Self.internetHost))")
-        switch MTUAnalysis.verdict(try probeMTU()) {
+        switch MTUAnalysis.verdict(try MTUAnalysis.search(probe: probe)) {
         case .noBlackHole:
             print("    → 1500-byte packets pass: no MTU black hole")
         case .blackHole(let mtu):
@@ -108,30 +106,6 @@ struct Check: ParsableCommand {
 
     private func ping(_ host: String) throws -> PingStats? {
         PingParser.parse(try runCommand("/sbin/ping", ["-c", String(Self.pingCount), "-i", "0.2", "-q", host]))
-    }
-
-    /// Walks the ladder down to the first passing payload, then bisects between it and the
-    /// failing step above so the reported MTU is exact rather than a 28-byte lower bound.
-    private func probeMTU() throws -> [MTUProbeResult] {
-        let ladder = try Self.mtuPayloads.reduce(into: [MTUProbeResult]()) { results, payload in
-            guard results.last?.passed != true else { return }
-            results.append(MTUProbeResult(payloadBytes: payload, passed: try probe(payload)))
-        }
-        guard let passing = ladder.last(where: \.passed)?.payloadBytes,
-              let failing = ladder.filter({ !$0.passed && $0.payloadBytes > passing }).map(\.payloadBytes).min()
-        else { return ladder }
-        return try bisect(passing: passing, failing: failing, results: ladder)
-    }
-
-    private func bisect(passing: Int, failing: Int, results: [MTUProbeResult]) throws -> [MTUProbeResult] {
-        guard let mid = MTUAnalysis.nextBisectPayload(largestPassing: passing, smallestFailing: failing) else {
-            return results
-        }
-        let passed = try probe(mid)
-        let next = results + [MTUProbeResult(payloadBytes: mid, passed: passed)]
-        return try passed
-            ? bisect(passing: mid, failing: failing, results: next)
-            : bisect(passing: passing, failing: mid, results: next)
     }
 
     /// One don't-fragment probe; passes if any of two pings comes back.

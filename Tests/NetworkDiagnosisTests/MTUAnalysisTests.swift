@@ -33,6 +33,34 @@ struct MTUAnalysisTests {
         #expect(MTUAnalysis.verdict(results) == .blackHole(largestPassingMTU: 1454))
     }
 
+    @Test func `Search finds the exact MTU behind a black hole`() throws {
+        let results = try MTUAnalysis.search(probe: { $0 <= 1426 })
+        #expect(MTUAnalysis.verdict(results) == .blackHole(largestPassingMTU: 1454))
+    }
+
+    @Test func `Search stops at the top of the ladder when full-size packets pass`() throws {
+        var calls = 0
+        let results = try MTUAnalysis.search(probe: { _ in calls += 1; return true })
+        #expect(MTUAnalysis.verdict(results) == .noBlackHole)
+        #expect(calls == 1)
+    }
+
+    @Test func `One spurious failure during bisection does not shrink the MTU`() throws {
+        // Path MTU 1460 (payload 1432); the first probe at 1430 loses both pings, the retry passes.
+        var flakedOnce = false
+        let results = try MTUAnalysis.search(probe: { payload in
+            if payload == 1430 && !flakedOnce { flakedOnce = true; return false }
+            return payload <= 1432
+        })
+        #expect(flakedOnce)
+        #expect(MTUAnalysis.verdict(results) == .blackHole(largestPassingMTU: 1460))
+    }
+
+    @Test func `Search with nothing passing stays undetermined`() throws {
+        let results = try MTUAnalysis.search(probe: { _ in false })
+        #expect(MTUAnalysis.verdict(results) == .undetermined)
+    }
+
     @Test func `Nothing passing is undetermined, not a black hole`() {
         // Usually ICMP is blocked outright; that says nothing about MTU.
         let results = [1472, 1444].map { MTUProbeResult(payloadBytes: $0, passed: false) }

@@ -24,7 +24,7 @@ swift build -c release
 .build/release/mac-network-test check
 ```
 
-`check` 約 30 秒，依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU），每一步印出量測值與判讀。輸出不含 SSID、BSSID 與閘道 IP。
+`check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU），每一步印出量測值與判讀。輸出不含 SSID、BSSID 與閘道 IP。
 
 ### 診斷步驟
 
@@ -81,7 +81,7 @@ swift build -c release
 .build/release/mac-network-test check
 ```
 
-`check` takes about 30 seconds and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping) and 5 (MTU), printing each measurement with its reading. The output contains no SSID, BSSID or gateway IP.
+`check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping) and 5 (MTU), printing each measurement with its reading. The output contains no SSID, BSSID or gateway IP.
 
 ### Steps
 
