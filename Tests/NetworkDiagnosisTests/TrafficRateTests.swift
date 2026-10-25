@@ -16,4 +16,13 @@ struct TrafficRateTests {
     @Test func `Rejects a non-positive interval`() {
         #expect(TrafficRate.mbps(fromBytes: 0, toBytes: 100, seconds: 0) == nil)
     }
+
+    @Test(arguments: [
+        (down: 1.3, up: 0.4, busy: false),  // idle Mac
+        (down: 9.0, up: 1.1, busy: true),   // mail client syncing during a check
+        (down: 4.0, up: 1.0, busy: false),  // exactly at the threshold is not busy
+    ])
+    func `Classifies this Mac's own traffic as busy above 5 Mbps`(down: Double, up: Double, busy: Bool) {
+        #expect(TrafficRate.isBusy(downMbps: down, upMbps: up) == busy)
+    }
 }

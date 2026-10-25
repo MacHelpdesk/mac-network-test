@@ -16,7 +16,6 @@ struct Check: ParsableCommand {
     static let pingCount = 50
     /// Descending ICMP payloads; 1472 + 28 header bytes = a full 1500-byte packet.
     static let mtuPayloads = [1472, 1444, 1416, 1396, 1372]
-    static let busyTrafficMbps = 5.0
 
     func run() throws {
         print("mac-network-test \(Version.current) — quick check, about 30 seconds")
@@ -28,8 +27,8 @@ struct Check: ParsableCommand {
 
         print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
         if let wifi { reportWiFi(wifi, inUse: onWiFi) }
-        reportOwnTraffic(interface: route.interface)
-        try reportHops(gateway: route.gateway, onWiFi: onWiFi)
+        let ownTrafficBusy = reportOwnTraffic(interface: route.interface)
+        try reportHops(gateway: route.gateway, onWiFi: onWiFi, ownTrafficBusy: ownTrafficBusy)
         try reportMTU()
 
         print("\nNot in this version yet: throughput (steps 3–4).")
@@ -47,30 +46,33 @@ struct Check: ParsableCommand {
             : "    → weak or noisy signal: move closer to the access point, or use Ethernet")
     }
 
-    private func reportOwnTraffic(interface: String) {
+    /// Returns whether this Mac was busy; unreadable counters count as not busy (nothing to flag).
+    private func reportOwnTraffic(interface: String) -> Bool {
         print("\n[6] This Mac's own traffic on \(interface) (5 s)")
         let clock = ContinuousClock()
         guard let before = readByteCounters(interface: interface) else {
             print("    → could not read interface counters")
-            return
+            return false
         }
         let start = clock.now
         Thread.sleep(forTimeInterval: 5)
         let elapsed = clock.now - start
         guard let after = readByteCounters(interface: interface) else {
             print("    → could not read interface counters")
-            return
+            return false
         }
         let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
         let down = TrafficRate.mbps(fromBytes: before.received, toBytes: after.received, seconds: seconds) ?? 0
         let up = TrafficRate.mbps(fromBytes: before.sent, toBytes: after.sent, seconds: seconds) ?? 0
+        let busy = TrafficRate.isBusy(downMbps: down, upMbps: up)
         print("    \(format(down)) Mbps down / \(format(up)) Mbps up")
-        print(down + up > Self.busyTrafficMbps
+        print(busy
             ? "    → busy: something on this Mac is syncing or downloading; pause it and rerun"
             : "    → quiet: this Mac is not loading the network")
+        return busy
     }
 
-    private func reportHops(gateway: String, onWiFi: Bool) throws {
+    private func reportHops(gateway: String, onWiFi: Bool, ownTrafficBusy: Bool) throws {
         print("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
         let gatewayStats = try ping(gateway)
         let internetStats = try ping(Self.internetHost)
@@ -79,6 +81,10 @@ struct Check: ParsableCommand {
         guard let gatewayStats, let internetStats else {
             print("    → ping output not recognised")
             return
+        }
+        if ownTrafficBusy {
+            print("    ⚠ this Mac was busy during the measurement (step 6), so the reading below may reflect "
+                + "its own traffic; pause syncing and rerun")
         }
         let verdict = HopDiagnosis.locate(gateway: gatewayStats, internet: internetStats)
         print("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi))
