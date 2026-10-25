@@ -52,7 +52,7 @@ swift build -c release
 - Cloudflare 測速端點（`speed.cloudflare.com/__down`）單次超過 25 MB 會回 403。
 - `networksetup -getMTU` 顯示的可能只是執行期的值，不代表有寫進設定。
 - ping 閘道沒回或特別慢，不一定是問題：路由器常會壓低回應自己 ping 的優先順序。往外網的封包也要穿過閘道，若它們不掉包也不慢，閘道的轉送就沒有問題。
-- 閘道一個 ping 都不回，代表它擋掉 ping，第一跳就量不到；這時外網再有掉包或延遲，原因可能在本地連線、閘道或上游任何一處，不能直接歸給其中之一。
+- 閘道一個 ping 都不回（多半是擋掉 ping，也可能是掉包或故障），第一跳就量不到；這時外網再有掉包或延遲，原因可能在本地連線、閘道或上游任何一處，不能直接歸給其中之一。
 
 ### 隱私
 
@@ -109,7 +109,7 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - Cloudflare's speed endpoint (`speed.cloudflare.com/__down`) returns 403 above 25 MB per request.
 - `networksetup -getMTU` may show a runtime value that was never written to the configuration.
 - Unanswered or slow pings to the gateway are not necessarily a problem: routers often deprioritize replies to pings addressed to themselves. Internet pings cross the gateway too; if they are neither lossy nor slow, its forwarding is fine.
-- A gateway that answers no pings at all is blocking them, so the first hop is unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
+- A gateway that answers no pings at all (usually blocking them, possibly losing them or failing) leaves the first hop unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
 
 ### Privacy
 

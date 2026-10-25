@@ -14,6 +14,7 @@ public enum WiFiAssessment {
         }
         return inUse
             ? "weak or noisy signal: move closer to the access point, or use Ethernet"
-            : "weak or noisy signal, but Wi-Fi is not carrying traffic now, so it does not affect this check"
+            : "weak or noisy signal; Wi-Fi is not the default route, so this check may not be using it "
+                + "(a VPN can still run over it)"
     }
 }

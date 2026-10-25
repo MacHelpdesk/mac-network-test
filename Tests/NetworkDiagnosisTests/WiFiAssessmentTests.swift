@@ -16,6 +16,8 @@ struct WiFiAssessmentTests {
         let text = WiFiAssessment.advice(rssiDBm: -78, noiseDBm: -95, inUse: false)
         #expect(text.contains("weak"))
         #expect(!text.contains("Ethernet"))
+        // Off the default route is not proof Wi-Fi is idle: a VPN tunnel may still ride on it.
+        #expect(!text.contains("does not affect"))
     }
 
     @Test func `Weak Wi-Fi that carries the traffic is told to move closer or use Ethernet`() {
