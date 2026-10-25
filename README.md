@@ -34,7 +34,7 @@ swift build -c release
 | 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後 |
 | 3. 上下行同時跑 vs 分開跑 | `networkQuality` 與 `networkQuality -s` | Wi-Fi 同一時間只能往一個方向傳：同時跑時兩個方向互相分掉頻寬 → Wi-Fi 是瓶頸；互不影響 → 瓶頸在後面的有線段 |
 | 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢 |
-| 5. MTU | 不分段 ping，從 1472 bytes 往下 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
+| 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
 | 6. 本機背景流量 | 網路介面的流量計數 | 排除是這台 Mac 自己在同步或備份 |
 | 7. 有線對照 | 接上網路線，步驟 2–4 再跑一次 | 有線的掉包與延遲明顯改善 → 問題有一部分在 Wi-Fi 那一段；有線一樣慢 → 問題在閘道之後。先比對兩邊的閘道與上游路由：不同的話可能是兩條不同的線路，改善不一定來自避開了 Wi-Fi |
 
@@ -90,7 +90,7 @@ swift build -c release
 | 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway |
 | 3. Concurrent vs sequential up/down | `networkQuality` and `networkQuality -s` | Wi-Fi transmits in one direction at a time: if the two directions split capacity when run together, Wi-Fi is the bottleneck; if they don't, the bottleneck is on the wired side |
 | 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP |
-| 5. MTU | Don't-fragment pings from 1472 bytes down | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
+| 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
 | 6. Local background traffic | Interface byte counters | Rules out this Mac syncing or backing up |
 | 7. Wired comparison | Plug in Ethernet and rerun steps 2–4 | Loss and latency clearly improve on wired → part of the problem is the Wi-Fi hop; wired is just as slow → the problem is past the gateway. Compare the gateway and upstream route first: if they differ, the two may be separate lines, and the improvement need not come from leaving Wi-Fi |
 

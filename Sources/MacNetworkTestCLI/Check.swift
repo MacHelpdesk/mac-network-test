@@ -96,7 +96,7 @@ struct Check: ParsableCommand {
         case .noBlackHole:
             print("    → 1500-byte packets pass: no MTU black hole")
         case .blackHole(let mtu):
-            print("    → black hole: packets over \(mtu) bytes vanish silently. "
+            print("    → black hole: packets larger than \(mtu) bytes vanish silently. "
                 + "TCP usually copes; VPN and video (UDP) may stall")
         case .undetermined:
             print("    → no don't-fragment ping got through (ICMP probably blocked): MTU unknown")
@@ -107,16 +107,36 @@ struct Check: ParsableCommand {
         PingParser.parse(try runCommand("/sbin/ping", ["-c", String(Self.pingCount), "-i", "0.2", "-q", host]))
     }
 
-    /// Probes from the largest payload down and stops at the first that passes.
+    /// Walks the ladder down to the first passing payload, then bisects between it and the
+    /// failing step above so the reported MTU is exact rather than a 28-byte lower bound.
     private func probeMTU() throws -> [MTUProbeResult] {
-        try Self.mtuPayloads.reduce(into: [MTUProbeResult]()) { results, payload in
+        let ladder = try Self.mtuPayloads.reduce(into: [MTUProbeResult]()) { results, payload in
             guard results.last?.passed != true else { return }
-            let output = try runCommand(
-                "/sbin/ping", ["-D", "-c", "2", "-t", "2", "-s", String(payload), Self.internetHost]
-            )
-            let passed = (PingParser.parse(output)?.received ?? 0) > 0
-            results.append(MTUProbeResult(payloadBytes: payload, passed: passed))
+            results.append(MTUProbeResult(payloadBytes: payload, passed: try probe(payload)))
         }
+        guard let passing = ladder.last(where: \.passed)?.payloadBytes,
+              let failing = ladder.filter({ !$0.passed && $0.payloadBytes > passing }).map(\.payloadBytes).min()
+        else { return ladder }
+        return try bisect(passing: passing, failing: failing, results: ladder)
+    }
+
+    private func bisect(passing: Int, failing: Int, results: [MTUProbeResult]) throws -> [MTUProbeResult] {
+        guard let mid = MTUAnalysis.nextBisectPayload(largestPassing: passing, smallestFailing: failing) else {
+            return results
+        }
+        let passed = try probe(mid)
+        let next = results + [MTUProbeResult(payloadBytes: mid, passed: passed)]
+        return try passed
+            ? bisect(passing: mid, failing: failing, results: next)
+            : bisect(passing: passing, failing: mid, results: next)
+    }
+
+    /// One don't-fragment probe; passes if any of two pings comes back.
+    private func probe(_ payload: Int) throws -> Bool {
+        let output = try runCommand(
+            "/sbin/ping", ["-D", "-c", "2", "-t", "2", "-s", String(payload), Self.internetHost]
+        )
+        return (PingParser.parse(output)?.received ?? 0) > 0
     }
 }
 

@@ -22,6 +22,12 @@ public enum MTUAnalysis {
     /// Largest payload that fits a standard 1500-byte Ethernet MTU.
     public static let fullPayloadBytes = 1500 - headerBytes
 
+    /// Next payload to probe between a passing and a failing size; nil once they are adjacent
+    /// (the passing size is then exact).
+    public static func nextBisectPayload(largestPassing: Int, smallestFailing: Int) -> Int? {
+        smallestFailing - largestPassing > 1 ? (largestPassing + smallestFailing) / 2 : nil
+    }
+
     public static func verdict(_ results: [MTUProbeResult]) -> MTUVerdict {
         guard let largest = results.filter(\.passed).map(\.payloadBytes).max() else { return .undetermined }
         return largest >= fullPayloadBytes ? .noBlackHole : .blackHole(largestPassingMTU: largest + headerBytes)
