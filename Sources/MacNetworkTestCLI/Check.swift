@@ -27,8 +27,8 @@ struct Check: ParsableCommand {
 
         print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
         if let wifi { reportWiFi(wifi, inUse: onWiFi) }
-        let ownTrafficBusy = reportOwnTraffic(interface: route.interface)
-        try reportHops(gateway: route.gateway, onWiFi: onWiFi, ownTrafficBusy: ownTrafficBusy)
+        let busyBefore = reportOwnTraffic(interface: route.interface)
+        try reportHops(gateway: route.gateway, interface: route.interface, onWiFi: onWiFi, busyBefore: busyBefore)
         try reportMTU()
 
         print("\nNot in this version yet: throughput (steps 3–4).")
@@ -46,42 +46,48 @@ struct Check: ParsableCommand {
     /// Returns whether this Mac was busy; unreadable counters count as not busy (nothing to flag).
     private func reportOwnTraffic(interface: String) -> Bool {
         print("\n[6] This Mac's own traffic on \(interface) (5 s)")
-        let clock = ContinuousClock()
-        guard let before = readByteCounters(interface: interface) else {
+        guard let rates = measuringOwnTraffic(on: interface, { Thread.sleep(forTimeInterval: 5) }).rates else {
             print("    → could not read interface counters")
             return false
         }
-        let start = clock.now
-        Thread.sleep(forTimeInterval: 5)
-        let elapsed = clock.now - start
-        guard let after = readByteCounters(interface: interface) else {
-            print("    → could not read interface counters")
-            return false
-        }
-        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
-        let down = TrafficRate.mbps(fromBytes: before.received, toBytes: after.received, seconds: seconds) ?? 0
-        let up = TrafficRate.mbps(fromBytes: before.sent, toBytes: after.sent, seconds: seconds) ?? 0
-        let busy = TrafficRate.isBusy(downMbps: down, upMbps: up)
-        print("    \(format(down)) Mbps down / \(format(up)) Mbps up")
+        let busy = TrafficRate.isBusy(downMbps: rates.down, upMbps: rates.up)
+        print("    \(format(rates.down)) Mbps down / \(format(rates.up)) Mbps up")
         print(busy
             ? "    → busy: something on this Mac is syncing or downloading; pause it and rerun"
             : "    → quiet: this Mac is not loading the network")
         return busy
     }
 
-    private func reportHops(gateway: String, onWiFi: Bool, ownTrafficBusy: Bool) throws {
+    /// Runs `work` while sampling this Mac's own traffic on `interface`; rates are nil if counters are unreadable.
+    private func measuringOwnTraffic<T>(
+        on interface: String, _ work: () throws -> T
+    ) rethrows -> (result: T, rates: (down: Double, up: Double)?) {
+        let clock = ContinuousClock()
+        let before = readByteCounters(interface: interface)
+        let start = clock.now
+        let result = try work()
+        let elapsed = clock.now - start
+        guard let before, let after = readByteCounters(interface: interface) else { return (result, nil) }
+        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
+        let down = TrafficRate.mbps(fromBytes: before.received, toBytes: after.received, seconds: seconds) ?? 0
+        let up = TrafficRate.mbps(fromBytes: before.sent, toBytes: after.sent, seconds: seconds) ?? 0
+        return (result, (down, up))
+    }
+
+    private func reportHops(gateway: String, interface: String, onWiFi: Bool, busyBefore: Bool) throws {
         print("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
-        let gatewayStats = try ping(gateway)
-        let internetStats = try ping(Self.internetHost)
+        // Sample own traffic across the ping window too: syncing that starts mid-ping distorts it as much.
+        let measured = try measuringOwnTraffic(on: interface) { (try ping(gateway), try ping(Self.internetHost)) }
+        let (gatewayStats, internetStats) = measured.result
+        let busyDuring = measured.rates.map { TrafficRate.isBusy(downMbps: $0.down, upMbps: $0.up) } ?? false
         print(pingLine("gateway ", gatewayStats))
         print(pingLine("internet", internetStats) + "  (\(Self.internetHost))")
         guard let gatewayStats, let internetStats else {
             print("    → ping output not recognised")
             return
         }
-        if ownTrafficBusy {
-            print("    ⚠ this Mac was busy during the measurement (step 6), so the reading below may reflect "
-                + "its own traffic; pause syncing and rerun")
+        if let caveat = TrafficRate.busyCaveat(beforePings: busyBefore, duringPings: busyDuring) {
+            print("    ⚠ " + caveat)
         }
         let verdict = HopDiagnosis.locate(gateway: gatewayStats, internet: internetStats)
         print("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi))

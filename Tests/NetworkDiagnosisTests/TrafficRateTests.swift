@@ -21,8 +21,24 @@ struct TrafficRateTests {
         (down: 1.3, up: 0.4, busy: false),  // idle Mac
         (down: 9.0, up: 1.1, busy: true),   // mail client syncing during a check
         (down: 4.0, up: 1.0, busy: false),  // exactly at the threshold is not busy
+        (down: 4.1, up: 1.0, busy: true),   // just above the threshold is busy
     ])
     func `Classifies this Mac's own traffic as busy above 5 Mbps`(down: Double, up: Double, busy: Bool) {
         #expect(TrafficRate.isBusy(downMbps: down, upMbps: up) == busy)
+    }
+
+    @Test func `No caveat when this Mac was quiet before and during the pings`() {
+        #expect(TrafficRate.busyCaveat(beforePings: false, duringPings: false) == nil)
+    }
+
+    @Test func `Busy only before the pings is reported as before, not during`() throws {
+        let text = try #require(TrafficRate.busyCaveat(beforePings: true, duringPings: false))
+        #expect(text.contains("before"))
+        #expect(!text.contains("during"))
+    }
+
+    @Test func `Traffic that starts during the pings is flagged too`() throws {
+        let text = try #require(TrafficRate.busyCaveat(beforePings: false, duringPings: true))
+        #expect(text.contains("during"))
     }
 }
