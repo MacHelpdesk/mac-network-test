@@ -31,7 +31,7 @@ swift build -c release
 | 步驟 | 量什麼 | 怎麼判讀 |
 |------|--------|----------|
 | 1. Wi-Fi 連線 | 訊號、雜訊、連線速率 | 訊號強於 -67 dBm、連線速率遠高於實測頻寬 → 瓶頸不在 Wi-Fi |
-| 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後 |
+| 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後；閘道完全不回 ping、外網異常 → 第一跳量不到，問題可能在本地連線、閘道或上游，單靠 ping 分不出來 |
 | 3. 上下行同時跑 vs 分開跑 | `networkQuality` 與 `networkQuality -s` | Wi-Fi 同一時間只能往一個方向傳：同時跑時兩個方向互相分掉頻寬 → Wi-Fi 是瓶頸；互不影響 → 瓶頸在後面的有線段 |
 | 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢；連線數增加總速度也不變、曲線平、波動很小 → 整台裝置或整條線路有固定上限（被限速，或線路容量就這麼小） |
 | 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
@@ -52,6 +52,7 @@ swift build -c release
 - Cloudflare 測速端點（`speed.cloudflare.com/__down`）單次超過 25 MB 會回 403。
 - `networksetup -getMTU` 顯示的可能只是執行期的值，不代表有寫進設定。
 - ping 閘道沒回或特別慢，不一定是問題：路由器常會壓低回應自己 ping 的優先順序。往外網的封包也要穿過閘道，若它們不掉包也不慢，閘道的轉送就沒有問題。
+- 閘道一個 ping 都不回，代表它擋掉 ping，第一跳就量不到；這時外網再有掉包或延遲，原因可能在本地連線、閘道或上游任何一處，不能直接歸給其中之一。
 
 ### 隱私
 
@@ -87,7 +88,7 @@ swift build -c release
 | Step | Measures | How to read it |
 |------|----------|----------------|
 | 1. Wi-Fi link | Signal, noise, link rate | Signal stronger than -67 dBm and a link rate far above measured throughput → Wi-Fi is not the bottleneck |
-| 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway |
+| 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway; gateway answers no pings and the internet hop is degraded → the first hop is unmeasured, so the cause could be the local link, the gateway, or upstream, and ping alone cannot tell |
 | 3. Concurrent vs sequential up/down | `networkQuality` and `networkQuality -s` | Wi-Fi transmits in one direction at a time: if the two directions split capacity when run together, Wi-Fi is the bottleneck; if they don't, the bottleneck is on the wired side |
 | 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP; adding streams leaves the total unchanged, with a flat, steady curve → a fixed ceiling for the whole device or line (a configured cap, or the line's capacity) |
 | 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
@@ -108,6 +109,7 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - Cloudflare's speed endpoint (`speed.cloudflare.com/__down`) returns 403 above 25 MB per request.
 - `networksetup -getMTU` may show a runtime value that was never written to the configuration.
 - Unanswered or slow pings to the gateway are not necessarily a problem: routers often deprioritize replies to pings addressed to themselves. Internet pings cross the gateway too; if they are neither lossy nor slow, its forwarding is fine.
+- A gateway that answers no pings at all is blocking them, so the first hop is unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
 
 ### Privacy
 

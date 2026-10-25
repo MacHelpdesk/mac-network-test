@@ -22,6 +22,8 @@ public enum HopDiagnosis {
     ///
     /// Internet pings cross the gateway hop, so a real problem at that hop shows up on them too.
     /// A gateway that looks bad while the path through it is clean is only slow to answer its own pings.
+    /// A gateway that answers no pings at all is unmeasured: with a degraded path, the trouble could be
+    /// on the local link, at the gateway, or upstream, and ping cannot tell which.
     public static func locate(gateway: PingStats, internet: PingStats) -> HopVerdict {
         let pathDegraded = isDegraded(internet)
 
@@ -47,7 +49,8 @@ public enum HopDiagnosis {
                 + "the router deprioritizes pings to itself"
         case .gatewayUnmeasurable:
             "the gateway does not answer pings, so the first hop cannot be judged on its own; "
-                + "traffic through it is lossy or slow, so the problem is at the gateway or past it"
+                + "traffic through it is lossy or slow, and ping alone cannot tell whether the cause is "
+                + "the local link, the gateway, or something upstream"
         }
     }
 

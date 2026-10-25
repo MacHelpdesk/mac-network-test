@@ -15,6 +15,15 @@ struct HopExplanationTests {
         #expect(text.contains("Ethernet"))
     }
 
+    @Test(arguments: [true, false])
+    func `Unmeasurable gateway names the local link among the possible causes`(onWiFi: Bool) {
+        // Internet pings cross the local link too, so a silent gateway cannot rule it out.
+        let text = HopDiagnosis.explanation(for: .gatewayUnmeasurable, onWiFi: onWiFi)
+        #expect(text.contains("local link"))
+        #expect(!text.contains("Wi-Fi"))
+        #expect(!text.contains("Ethernet"))
+    }
+
     @Test(arguments: HopVerdict.allCases, [true, false])
     func `Every verdict has an explanation on either link`(verdict: HopVerdict, onWiFi: Bool) {
         #expect(!HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi).isEmpty)
