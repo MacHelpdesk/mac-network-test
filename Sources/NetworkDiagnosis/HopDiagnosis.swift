@@ -1,4 +1,4 @@
-public enum HopVerdict: Equatable, Sendable {
+public enum HopVerdict: Equatable, Sendable, CaseIterable {
     case healthy
     /// Loss or latency spikes already at the gateway: crowded Wi-Fi or an overloaded local network.
     case localCongestion
@@ -29,6 +29,26 @@ public enum HopDiagnosis {
         if gateway.received == 0 { return pathDegraded ? .gatewayUnmeasurable : .gatewayDeprioritizesICMP }
         if isDegraded(gateway) { return pathDegraded ? .localCongestion : .gatewayDeprioritizesICMP }
         return pathDegraded ? .upstreamProblem : .healthy
+    }
+
+    /// One-line reading of a verdict. `onWiFi` keeps Wi-Fi advice off wired links.
+    public static func explanation(for verdict: HopVerdict, onWiFi: Bool) -> String {
+        switch verdict {
+        case .healthy:
+            "both hops clean: no meaningful loss, low latency"
+        case .localCongestion where onWiFi:
+            "trouble starts at the gateway: crowded Wi-Fi or an overloaded local network (compare on Ethernet, step 7)"
+        case .localCongestion:
+            "trouble starts at the gateway: an overloaded local network or gateway (traffic is on a wired link)"
+        case .upstreamProblem:
+            "gateway clean, internet not: the problem is past the gateway, and nothing on this Mac fixes it"
+        case .gatewayDeprioritizesICMP:
+            "gateway is slow to answer or skips pings, but traffic through it is clean: "
+                + "the router deprioritizes pings to itself"
+        case .gatewayUnmeasurable:
+            "the gateway does not answer pings, so the first hop cannot be judged on its own; "
+                + "traffic through it is lossy or slow, so the problem is at the gateway or past it"
+        }
     }
 
     private static func isDegraded(_ stats: PingStats) -> Bool {

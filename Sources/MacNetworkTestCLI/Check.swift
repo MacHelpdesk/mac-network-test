@@ -29,7 +29,7 @@ struct Check: ParsableCommand {
         print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
         if let wifi { reportWiFi(wifi, inUse: onWiFi) }
         reportOwnTraffic(interface: route.interface)
-        try reportHops(gateway: route.gateway)
+        try reportHops(gateway: route.gateway, onWiFi: onWiFi)
         try reportMTU()
 
         print("\nNot in this version yet: throughput (steps 3–4).")
@@ -70,7 +70,7 @@ struct Check: ParsableCommand {
             : "    → quiet: this Mac is not loading the network")
     }
 
-    private func reportHops(gateway: String) throws {
+    private func reportHops(gateway: String, onWiFi: Bool) throws {
         print("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
         let gatewayStats = try ping(gateway)
         let internetStats = try ping(Self.internetHost)
@@ -80,7 +80,8 @@ struct Check: ParsableCommand {
             print("    → ping output not recognised")
             return
         }
-        print("    → " + explain(HopDiagnosis.locate(gateway: gatewayStats, internet: internetStats)))
+        let verdict = HopDiagnosis.locate(gateway: gatewayStats, internet: internetStats)
+        print("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi))
     }
 
     private func reportMTU() throws {
@@ -117,23 +118,6 @@ private func pingLine(_ label: String, _ stats: PingStats?) -> String {
     guard let stats else { return "    \(label)  no result" }
     let latency = stats.roundTrip.map { "avg \(format($0.avgMs)) ms, max \(format($0.maxMs)) ms" } ?? "no replies"
     return "    \(label)  loss \(format(stats.lossPercent))%, \(latency)"
-}
-
-private func explain(_ verdict: HopVerdict) -> String {
-    switch verdict {
-    case .healthy:
-        "both hops clean: no meaningful loss, low latency"
-    case .localCongestion:
-        "trouble starts at the gateway: crowded Wi-Fi or an overloaded local network (compare on Ethernet, step 7)"
-    case .upstreamProblem:
-        "gateway clean, internet not: the problem is past the gateway, and nothing on this Mac fixes it"
-    case .gatewayDeprioritizesICMP:
-        "gateway is slow to answer or skips pings, but traffic through it is clean: "
-            + "the router deprioritizes pings to itself"
-    case .gatewayUnmeasurable:
-        "the gateway does not answer pings, so the first hop cannot be judged on its own; "
-            + "traffic through it is lossy or slow, so the problem is at the gateway or past it"
-    }
 }
 
 private func format(_ value: Double) -> String {
