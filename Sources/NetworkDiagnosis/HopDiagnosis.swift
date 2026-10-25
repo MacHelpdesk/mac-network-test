@@ -6,6 +6,8 @@ public enum HopVerdict: Equatable, Sendable {
     case upstreamProblem
     /// Gateway is slow to answer or skips pings, but traffic through it is clean.
     case gatewayDeprioritizesICMP
+    /// Gateway answers no pings at all, so the first hop cannot be judged; the path through it is degraded.
+    case gatewayUnmeasurable
 }
 
 public enum HopDiagnosis {
@@ -21,10 +23,11 @@ public enum HopDiagnosis {
     /// Internet pings cross the gateway hop, so a real problem at that hop shows up on them too.
     /// A gateway that looks bad while the path through it is clean is only slow to answer its own pings.
     public static func locate(gateway: PingStats, internet: PingStats) -> HopVerdict {
-        let gatewayDegraded = isDegraded(gateway)
         let pathDegraded = isDegraded(internet)
 
-        if gatewayDegraded { return pathDegraded ? .localCongestion : .gatewayDeprioritizesICMP }
+        // A gateway that answers nothing gives no evidence about the first hop either way.
+        if gateway.received == 0 { return pathDegraded ? .gatewayUnmeasurable : .gatewayDeprioritizesICMP }
+        if isDegraded(gateway) { return pathDegraded ? .localCongestion : .gatewayDeprioritizesICMP }
         return pathDegraded ? .upstreamProblem : .healthy
     }
 

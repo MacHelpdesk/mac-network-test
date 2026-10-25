@@ -130,6 +130,9 @@ private func explain(_ verdict: HopVerdict) -> String {
     case .gatewayDeprioritizesICMP:
         "gateway is slow to answer or skips pings, but traffic through it is clean: "
             + "the router deprioritizes pings to itself"
+    case .gatewayUnmeasurable:
+        "the gateway does not answer pings, so the first hop cannot be judged on its own; "
+            + "traffic through it is lossy or slow, so the problem is at the gateway or past it"
     }
 }
 

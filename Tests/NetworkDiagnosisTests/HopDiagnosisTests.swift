@@ -65,6 +65,14 @@ struct HopDiagnosisTests {
         #expect(HopDiagnosis.locate(gateway: gateway, internet: internet) == .gatewayDeprioritizesICMP)
     }
 
+    @Test func `Silent gateway with a lossy path cannot be localized`() {
+        // Router blocks ping (0 replies on IPv4 and IPv6) while traffic through it loses packets.
+        let gateway = PingStats(transmitted: 50, received: 0, lossPercent: 100.0, roundTrip: nil)
+        let internet = PingStats(transmitted: 50, received: 48, lossPercent: 4.0,
+                                 roundTrip: RoundTrip(minMs: 9.8, avgMs: 51.6, maxMs: 107.4, stddevMs: 28.0))
+        #expect(HopDiagnosis.locate(gateway: gateway, internet: internet) == .gatewayUnmeasurable)
+    }
+
     @Test func `Clean and fast on both hops is healthy`() {
         let gateway = PingStats(transmitted: 50, received: 50, lossPercent: 0.0,
                                 roundTrip: RoundTrip(minMs: 1.0, avgMs: 2.0, maxMs: 4.0, stddevMs: 0.5))
