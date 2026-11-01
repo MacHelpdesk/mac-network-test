@@ -1,7 +1,7 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 涵蓋步驟 1、2、5、6、8；測速（步驟 3、4）開發中。
-> Status: v0.1 covers steps 1, 2, 5, 6 and 8; throughput (steps 3–4) is in development.
+> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4。
+> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, and `throughput` covers steps 3 and 4.
 
 ---
 
@@ -22,9 +22,12 @@ git clone https://github.com/PsychQuant/mac-network-test.git
 cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
+.build/release/mac-network-test throughput
 ```
 
 `check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
+
+`throughput` 約 2–3 分鐘，跑步驟 3 與 4。它會塞滿線路，在快的網路上會用掉數百 MB，不要在計費的連線（例如手機熱點）上跑。測速期間不 ping，也不印測速伺服器的名稱（名稱帶有地區代碼）。
 
 ### 診斷步驟
 
@@ -32,8 +35,8 @@ swift build -c release
 |------|--------|----------|
 | 1. Wi-Fi 連線 | 訊號、雜訊、連線速率 | 訊號強於 -67 dBm、連線速率遠高於實測頻寬 → 瓶頸不在 Wi-Fi |
 | 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後；閘道完全不回 ping、外網異常 → 第一跳量不到，問題可能在本地連線、閘道或上游，單靠 ping 分不出來 |
-| 3. 上下行同時跑 vs 分開跑 | `networkQuality` 與 `networkQuality -s` | Wi-Fi 同一時間只能往一個方向傳：同時跑時兩個方向互相分掉頻寬 → Wi-Fi 是瓶頸；互不影響 → 瓶頸在後面的有線段 |
-| 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢；連線數增加總速度也不變、曲線平、波動很小 → 整台裝置或整條線路有固定上限（被限速，或線路容量就這麼小） |
+| 3. 上下行同時跑 vs 分開跑 | `networkQuality` 與 `networkQuality -s` | Wi-Fi 同一時間只能往一個方向傳：同時跑時兩個方向互相分掉頻寬 → Wi-Fi 是瓶頸；互不影響 → 瓶頸在後面的有線段。`throughput` 的判準：兩個方向各算「同時跑／分開跑」的速度比再相加，不超過 1.3 → 一次只能傳一個方向；至少 1.7 → 互不影響；介於兩者之間 → 分不出來，重量一次 |
+| 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢；連線數增加總速度也不變、曲線平、波動很小 → 整台裝置或整條線路有固定上限（被限速，或線路容量就這麼小）。`throughput` 的判準（cv 是每秒速度的標準差除以平均，第 1 秒是暖身、不計）：8 條對 1 條不超過 1.3 倍、8 條的 cv 不超過 0.15 → 固定上限；至少 3 倍、單條的 cv 不超過 0.15 → 每條連線限速；至少 1.5 倍、單條的 cv 超過 0.3 → 被掉包拖慢；其餘 → 分不出來，多半是壅塞，換時段重量 |
 | 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
 | 6. 本機背景流量 | 網路介面的流量計數 | 排除是這台 Mac 自己在同步或備份 |
 | 7. 有線對照 | 接上網路線，步驟 2–4 再跑一次 | 有線的掉包與延遲明顯改善 → 問題有一部分在 Wi-Fi 那一段；有線一樣慢 → 問題在閘道之後。先比對兩邊的閘道與上游路由：不同的話可能是兩條不同的線路，改善不一定來自避開了 Wi-Fi |
@@ -82,9 +85,12 @@ git clone https://github.com/PsychQuant/mac-network-test.git
 cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
+.build/release/mac-network-test throughput
 ```
 
 `check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
+
+`throughput` takes two to three minutes and runs steps 3 and 4. It fills the connection and can use several hundred MB on a fast network, so avoid metered links such as a phone hotspot. It sends no pings while measuring and does not print the test server's name, which carries a region code.
 
 ### Steps
 
@@ -92,8 +98,8 @@ swift build -c release
 |------|----------|----------------|
 | 1. Wi-Fi link | Signal, noise, link rate | Signal stronger than -67 dBm and a link rate far above measured throughput → Wi-Fi is not the bottleneck |
 | 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway; gateway answers no pings and the internet hop is degraded → the first hop is unmeasured, so the cause could be the local link, the gateway, or upstream, and ping alone cannot tell |
-| 3. Concurrent vs sequential up/down | `networkQuality` and `networkQuality -s` | Wi-Fi transmits in one direction at a time: if the two directions split capacity when run together, Wi-Fi is the bottleneck; if they don't, the bottleneck is on the wired side |
-| 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP; adding streams leaves the total unchanged, with a flat, steady curve → a fixed ceiling for the whole device or line (a configured cap, or the line's capacity) |
+| 3. Concurrent vs sequential up/down | `networkQuality` and `networkQuality -s` | Wi-Fi transmits in one direction at a time: if the two directions split capacity when run together, Wi-Fi is the bottleneck; if they don't, the bottleneck is on the wired side. `throughput` sums each direction's together/apart speed ratio: at most 1.3 → one direction at a time; at least 1.7 → independent; in between → cannot tell, measure again |
+| 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP; adding streams leaves the total unchanged, with a flat, steady curve → a fixed ceiling for the whole device or line (a configured cap, or the line's capacity). `throughput` uses these thresholds (cv is the per-second rate's standard deviation over its mean; the first second is warm-up and is dropped): 8 streams at most 1.3× one stream with an 8-stream cv of at most 0.15 → fixed ceiling; at least 3× with a single-stream cv of at most 0.15 → per-connection cap; at least 1.5× with a single-stream cv above 0.3 → loss-limited; anything else → no clear shape, usually congestion, so measure again at another hour |
 | 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
 | 6. Local background traffic | Interface byte counters | Rules out this Mac syncing or backing up |
 | 7. Wired comparison | Plug in Ethernet and rerun steps 2–4 | Loss and latency clearly improve on wired → part of the problem is the Wi-Fi hop; wired is just as slow → the problem is past the gateway. Compare the gateway and upstream route first: if they differ, the two may be separate lines, and the improvement need not come from leaving Wi-Fi |
