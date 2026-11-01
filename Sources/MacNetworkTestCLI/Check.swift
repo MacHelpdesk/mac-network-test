@@ -6,10 +6,10 @@ struct CheckError: Error, CustomStringConvertible {
     let description: String
 }
 
-/// Steps 1, 2, 5 and 6 of the README. Prints no identifiers: no gateway IP, SSID or BSSID.
+/// Steps 1, 2, 5, 6 and 8 of the README. Prints no identifiers: no gateway IP, SSID, BSSID or own address.
 struct Check: ParsableCommand {
     static let configuration = CommandConfiguration(
-        abstract: "Quick check: Wi-Fi link, hop-by-hop ping, MTU, this Mac's own traffic (about a minute)."
+        abstract: "Quick check: Wi-Fi link, hop-by-hop ping, MTU, IPv6, this Mac's own traffic (about a minute)."
     )
 
     static let internetHost = "1.1.1.1"
@@ -28,6 +28,7 @@ struct Check: ParsableCommand {
         let busyBefore = reportOwnTraffic(interface: route.interface)
         try reportHops(gateway: route.gateway, interface: route.interface, onWiFi: onWiFi, busyBefore: busyBefore)
         try reportMTU()
+        try reportIPv6()
 
         print("\nNot in this version yet: throughput (steps 3–4).")
         if onWiFi { print("If there is an Ethernet port, plug in and rerun to compare (step 7).") }
@@ -102,6 +103,15 @@ struct Check: ParsableCommand {
         case .undetermined:
             print("    → no don't-fragment ping got through (ICMP probably blocked): MTU unknown")
         }
+    }
+
+    private func reportIPv6() throws {
+        print("\n[8] IPv6 (connection to [\(ipv6Target)])")
+        let reading = try probeIPv6()
+        let status = IPv6Assessment.status(hasGlobalAddress: reading.hasGlobalAddress, connected: reading.connected)
+        print("    global address: \(reading.hasGlobalAddress ? "yes" : "no"), "
+            + "connection: \(reading.connected ? "yes" : "no")")
+        print("    → " + IPv6Assessment.explanation(for: status, resolver: reading.resolver))
     }
 
     private func ping(_ host: String) throws -> PingStats? {
