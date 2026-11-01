@@ -30,7 +30,7 @@ struct Check: ParsableCommand {
         try reportMTU()
         try reportIPv6()
 
-        print("\nNot in this version yet: throughput (steps 3–4).")
+        print("\nFor throughput (steps 3–4), run: mac-network-test throughput")
         if onWiFi { print("If there is an Ethernet port, plug in and rerun to compare (step 7).") }
     }
 
@@ -40,37 +40,6 @@ struct Check: ParsableCommand {
             + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
         print("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")
         print("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
-    }
-
-    /// Returns whether this Mac was busy; unreadable counters count as not busy (nothing to flag).
-    private func reportOwnTraffic(interface: String) -> Bool {
-        print("\n[6] This Mac's own traffic on \(interface) (5 s)")
-        guard let rates = measuringOwnTraffic(on: interface, { Thread.sleep(forTimeInterval: 5) }).rates else {
-            print("    → could not read interface counters")
-            return false
-        }
-        let busy = TrafficRate.isBusy(downMbps: rates.down, upMbps: rates.up)
-        print("    \(format(rates.down)) Mbps down / \(format(rates.up)) Mbps up")
-        print(busy
-            ? "    → busy: something on this Mac is syncing or downloading; pause it and rerun"
-            : "    → quiet: this Mac is not loading the network")
-        return busy
-    }
-
-    /// Runs `work` while sampling this Mac's own traffic on `interface`; rates are nil if counters are unreadable.
-    private func measuringOwnTraffic<T>(
-        on interface: String, _ work: () throws -> T
-    ) rethrows -> (result: T, rates: (down: Double, up: Double)?) {
-        let clock = ContinuousClock()
-        let before = readByteCounters(interface: interface)
-        let start = clock.now
-        let result = try work()
-        let elapsed = clock.now - start
-        guard let before, let after = readByteCounters(interface: interface) else { return (result, nil) }
-        let seconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) * 1e-18
-        let down = TrafficRate.mbps(fromBytes: before.received, toBytes: after.received, seconds: seconds) ?? 0
-        let up = TrafficRate.mbps(fromBytes: before.sent, toBytes: after.sent, seconds: seconds) ?? 0
-        return (result, (down, up))
     }
 
     private func reportHops(gateway: String, interface: String, onWiFi: Bool, busyBefore: Bool) throws {
@@ -131,8 +100,4 @@ private func pingLine(_ label: String, _ stats: PingStats?) -> String {
     guard let stats else { return "    \(label)  no result" }
     let latency = stats.roundTrip.map { "avg \(format($0.avgMs)) ms, max \(format($0.maxMs)) ms" } ?? "no replies"
     return "    \(label)  loss \(format(stats.lossPercent))%, \(latency)"
-}
-
-private func format(_ value: Double) -> String {
-    String(format: "%.1f", value)
 }
