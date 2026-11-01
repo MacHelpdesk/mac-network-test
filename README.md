@@ -1,7 +1,7 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 涵蓋步驟 1、2、5、6；測速（步驟 3、4）開發中。
-> Status: v0.1 covers steps 1, 2, 5 and 6; throughput (steps 3–4) is in development.
+> 狀態：v0.1 涵蓋步驟 1、2、5、6、8；測速（步驟 3、4）開發中。
+> Status: v0.1 covers steps 1, 2, 5, 6 and 8; throughput (steps 3–4) is in development.
 
 ---
 
@@ -24,7 +24,7 @@ swift build -c release
 .build/release/mac-network-test check
 ```
 
-`check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU），每一步印出量測值與判讀。輸出不含 SSID、BSSID 與閘道 IP。
+`check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
 
 ### 診斷步驟
 
@@ -37,6 +37,7 @@ swift build -c release
 | 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
 | 6. 本機背景流量 | 網路介面的流量計數 | 排除是這台 Mac 自己在同步或備份 |
 | 7. 有線對照 | 接上網路線，步驟 2–4 再跑一次 | 有線的掉包與延遲明顯改善 → 問題有一部分在 Wi-Fi 那一段；有線一樣慢 → 問題在閘道之後。先比對兩邊的閘道與上游路由：不同的話可能是兩條不同的線路，改善不一定來自避開了 Wi-Fi |
+| 8. IPv6 | 所有介面有沒有 global IPv6 位址、連 IPv6 位址字面能不能完成握手、系統先解析出哪一種位址 | 沒有 IPv6 → 晚間 IPv4 壅塞時沒有替代路徑；有位址卻連不上 → 壞掉的 IPv6，系統先試 IPv4 時一般程式不受影響，先試 IPv6 時連線可能先卡住再退回 IPv4；連得上 → 多一條路徑可用 |
 
 ### 限速還是壅塞
 
@@ -53,6 +54,8 @@ swift build -c release
 - `networksetup -getMTU` 顯示的可能只是執行期的值，不代表有寫進設定。
 - ping 閘道沒回或特別慢，不一定是問題：路由器常會壓低回應自己 ping 的優先順序。往外網的封包也要穿過閘道，若它們不掉包也不慢，閘道的轉送就沒有問題。
 - 閘道一個 ping 都不回（多半是擋掉 ping，也可能是掉包或故障），第一跳就量不到；這時外網再有掉包或延遲，原因可能在本地連線、閘道或上游任何一處，不能直接歸給其中之一。
+- `curl -6 <主機名>` 成功不代表 IPv6 通：沒有 IPv6 連線時，系統可能把位址映射成 IPv4（`::ffff:a.b.c.d`），連線其實走 IPv4。要測 IPv6，連 IPv6 位址字面，並確認對方位址不是 IPv4-mapped。
+- IPv4 與 IPv6 可以走不同的介面（例如開著 VPN 時），只看 IPv4 預設路由那張介面，會漏看別張介面上的 IPv6。
 
 ### 隱私
 
@@ -81,7 +84,7 @@ swift build -c release
 .build/release/mac-network-test check
 ```
 
-`check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping) and 5 (MTU), printing each measurement with its reading. The output contains no SSID, BSSID or gateway IP.
+`check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
 
 ### Steps
 
@@ -94,6 +97,7 @@ swift build -c release
 | 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
 | 6. Local background traffic | Interface byte counters | Rules out this Mac syncing or backing up |
 | 7. Wired comparison | Plug in Ethernet and rerun steps 2–4 | Loss and latency clearly improve on wired → part of the problem is the Wi-Fi hop; wired is just as slow → the problem is past the gateway. Compare the gateway and upstream route first: if they differ, the two may be separate lines, and the improvement need not come from leaving Wi-Fi |
+| 8. IPv6 | Whether any interface has a global IPv6 address, whether a handshake to a literal IPv6 address completes, and which address family the system resolves first | No IPv6 → no alternative path when IPv4 is congested in the evening; an address that does not connect → broken IPv6: harmless to ordinary apps when the system tries IPv4 first, but connections may stall before falling back when it tries IPv6 first; connects → a second path is available |
 
 ### Throttled or congested
 
@@ -110,6 +114,8 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - `networksetup -getMTU` may show a runtime value that was never written to the configuration.
 - Unanswered or slow pings to the gateway are not necessarily a problem: routers often deprioritize replies to pings addressed to themselves. Internet pings cross the gateway too; if they are neither lossy nor slow, its forwarding is fine.
 - A gateway that answers no pings at all (usually blocking them, possibly losing them or failing) leaves the first hop unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
+- `curl -6 <hostname>` succeeding does not mean IPv6 works: without IPv6 connectivity the system may map the address onto IPv4 (`::ffff:a.b.c.d`), and the connection actually uses IPv4. To test IPv6, connect to a literal IPv6 address and check that the peer address is not IPv4-mapped.
+- IPv4 and IPv6 can leave through different interfaces (for example with a VPN on); looking only at the IPv4 default route's interface misses IPv6 on another one.
 
 ### Privacy
 
