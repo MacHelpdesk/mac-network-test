@@ -13,6 +13,8 @@ public enum StreamVerdict: Equatable, Sendable {
 public enum StreamScaling {
     /// 8 connections at most this many times 1 connection, with a flat curve, is a fixed ceiling.
     public static let ceilingScaling = 1.3
+    /// Below this, 8 connections do clearly worse than 1: something breaks down, which is not a ceiling.
+    public static let ceilingFloor = 0.8
     /// 8 connections at least this many times 1 flat connection is a per-connection cap.
     public static let perConnectionScaling = 3.0
     /// 8 connections at least this many times 1 unsteady connection is loss-limited.
@@ -48,7 +50,7 @@ public enum StreamScaling {
     }
 
     public static func verdict(scaling: Double, cvOne: Double, cvEight: Double) -> StreamVerdict {
-        if scaling <= ceilingScaling && cvEight <= flatCV { return .fixedCeiling }
+        if scaling >= ceilingFloor && scaling <= ceilingScaling && cvEight <= flatCV { return .fixedCeiling }
         if scaling >= perConnectionScaling && cvOne <= flatCV { return .perConnectionCap }
         if scaling >= lossScaling && cvOne > unsteadyCV { return .lossLimited }
         return .undetermined
@@ -63,10 +65,11 @@ public enum StreamScaling {
             "per-connection limit: each connection is held at the same rate and the total grows with more "
                 + "connections, so downloads that open several connections get more"
         case .lossLimited:
-            "loss-limited: one connection ramps up and collapses while more connections get further, "
-                + "so packet loss is holding TCP back"
+            "loss-limited shape: one connection climbs and falls back while more connections get further; "
+                + "typical of packet loss, though one connection still ramping up on a long path looks the same"
         case .undetermined:
-            "no clear shape: the rates are unsteady, which usually means congestion; measure again at another hour"
+            "no clear shape: the rates fit none of the patterns above; measure again, at another hour "
+                + "if they were unsteady"
         }
     }
 }
