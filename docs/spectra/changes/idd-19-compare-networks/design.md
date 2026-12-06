@@ -1,6 +1,6 @@
 ## Context
 
-`mac-network-test` measures only the network in use. Issue #19 asks for a comparison of the reachable networks; the user decided (2026-12-05) that the comparison ranks "smoothest" and "fastest" separately, considers only networks saved on this Mac, returns to the original network afterwards, shows names in the terminal but writes only codes to files, and that switching Wi-Fi lives in the separate tuning repository from #7. The user also limited this change to the library pieces and `scan`; no compare command ships here.
+`mac-network-test` measures only the network in use. Issue #19 asks for a comparison of the reachable networks; the user decided (2026-12-05) that the comparison ranks "smoothest" and "fastest" separately, considers only networks saved on this Mac, returns to the original network afterwards, and that switching Wi-Fi lives in the separate tuning repository from #7. The user limited this change to the library pieces and `scan`; no compare command ships here. After the spike, the user decided (2026-12-06) that network names are handled entirely by #7's tool.
 
 Current state, read from the source:
 
@@ -10,20 +10,27 @@ Current state, read from the source:
 - `HopDiagnosis.lossThresholdPercent` is 2.0 and is already the loss threshold for a degraded hop.
 - `WiFiProbe.swift` never reads SSID or BSSID, by design, because they reveal location.
 
-Measured on macOS 27.3 without Location Services authorization: CoreWLAN scan results and saved profiles have nil names, the current network's name is unreadable through CoreWLAN, `ipconfig getsummary` and `networksetup -getairportnetwork`, while `networksetup -listpreferredwirelessnetworks` lists saved network names.
+Spike results (2026-12-06, macOS 27.3, Developer ID signed with Hardened Runtime; the user watched for prompts):
+
+- Names became readable only in route b3: a `.app` bundle, launched with `open`, signed with the entitlement `com.apple.security.personal-information.location`. It then read names for every scanned network, every saved profile, and the current network. A background (`LSUIElement`) app with the entitlement also obtained it.
+- No prompt and no entry under Location Services for: the executable run directly, with or without the entitlement; an app without the entitlement, foreground or background; the executable launched as a child of the already-authorized app, with or without the entitlement.
+- A rebuilt copy of the authorized app, at a different path with the same bundle identifier, prompted again; whether the new code hash or the new path caused it was not separated.
+- On a phone hotspot with a VPN on (default route through `utun11`): the default path reported `isExpensive=false`; the path monitor restricted to Wi-Fi reported `isExpensive=true`. An ordinary Wi-Fi network was not available for the contrast reading.
+- One probe took 50 s measured (ping 4 s, `networkQuality -c` 46 s); `networkQuality` reported `interface_name` `utun11`, so it measured the VPN path.
 
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Show what is nearby with `scan`, with names in the terminal when the system allows it.
-- Give another package one call that measures the network in use and returns everything both rankings need.
+- Show what is nearby with `scan`, without names.
+- Give another package one call that measures the network in use and returns everything both rankings need, including which interface it went through.
+- Tell another package whether the Wi-Fi path is metered, in a way a VPN does not hide.
 - Rank measurements by smoothness and by speed with pure, tested functions.
-- Settle, by measurement, how this tool can read network names.
 
 **Non-Goals:**
 
-- Comparing several networks, switching Wi-Fi, restoring the original network (the #7 repository).
+- Network names, saved-network matching, and name codes (#7's tool).
+- Comparing several networks, switching Wi-Fi, restoring the original network (#7).
 - A combined score.
 - Any change to the output of `check` or `throughput`.
 
@@ -31,19 +38,29 @@ Measured on macOS 27.3 without Location Services authorization: CoreWLAN scan re
 
 ### Location authorization spike runs before any name-dependent code
 
-Three ways are tried on a real Mac, in order: (a) the executable with an embedded Info.plist carrying `NSLocationUsageDescription`, signed; (b) a minimal `.app` bundle wrapping the same code; (c) the executable launched by an app that already holds the authorization. For each, record whether scan results, saved profiles and the current network show names. The result is written to the README's tested / untested notes before `scan` gains name display. If none works, `scan` ships without names and the fallback recorded for #7 is that the user picks networks from `networksetup -listpreferredwirelessnetworks`.
+Done as task 1.1; results are in Context. Outcome: only an authorized `.app` process reads names, so names cannot be provided by this command-line tool.
 
-Alternative considered: build `scan` first and add names later. Rejected because the spike may force an app bundle, which changes how `scan` is built and distributed.
+### Scan never shows network names
+
+**Supersedes**: idd-19-compare-networks / Scan output names appear only in the terminal
+
+`scan` prints signal, noise, channel and band for each network and no name, and ends with one note that names need an app with Location Services access, which #7's tool provides. `WiFiProbe.swift` keeps reading no SSID or BSSID.
+
+Alternatives considered (user decision, 2026-12-06): a helper `.app` that `scan` launches and reads back, rejected because #7's tool must already be an authorized app to read and restore the current network, so a second authorized app adds signing, notarization and a second prompt for the same capability; turning the whole tool into an app, rejected as the largest change to how `check` and `throughput` are run.
 
 ### Probe runs networkQuality once plus 20 internet pings
 
-One `networkQuality -c` run yields `base_rtt`, `responsiveness`, `dl_throughput` and `ul_throughput`; 20 pings to the internet host (`1.1.1.1`, the host `check` uses) at 0.2 s give loss, which `networkQuality` does not report. Steps 3, 4, 5 and 8 are not run. Estimated about 40 seconds per network; the estimate is confirmed by timing one probe during the spike.
-
-Alternative considered: run `check` and `throughput` per network. Rejected: 3 to 4 minutes per network and hundreds of MB.
+One `networkQuality -c` run yields `base_rtt`, `responsiveness`, `dl_throughput`, `ul_throughput` and `interface_name`; 20 pings to the internet host (`1.1.1.1`, the host `check` uses) at 0.2 s give loss, which `networkQuality` does not report. Steps 3, 4, 5 and 8 are not run. Measured once at 50 s per network on a hotspot through a VPN; other networks will differ.
 
 ### Metered networks get pings only
 
-The probe takes a `metered` flag. When it is true, `networkQuality` is not run and the throughput fields stay empty. The flag comes from `NWPath.isExpensive || NWPath.isConstrained`; if the path cannot be read within 2 seconds, the network is treated as metered (the conservative side: a missing speed result is cheaper than an unexpected few hundred MB). Whether a phone hotspot actually reports `isExpensive` is untested and is part of the spike.
+**Supersedes**: idd-19-compare-networks / Metered networks get pings only (the earlier version read the default path)
+
+The probe takes a `metered` flag. When it is true, `networkQuality` is not run and the throughput fields stay empty. The library's metered check reads `isExpensive || isConstrained` from a path monitor restricted to Wi-Fi, not from the default path, because a VPN on the default path hides the hotspot (measured). If that path cannot be read within 2 seconds, or there is no Wi-Fi path, the check reports metered (the conservative side). Whether an ordinary Wi-Fi network reports `isExpensive=false` on its Wi-Fi path is untested.
+
+### Measurements through a VPN tunnel are flagged
+
+`NetworkMeasurement` records the `interface_name` reported by `networkQuality` and sets `throughTunnel` when that name starts with `utun`. A measurement taken through a tunnel describes the VPN path, not the Wi-Fi network; callers comparing networks need to know. Ranking does not exclude them; the flag is for the caller to show.
 
 ### Command execution is injected into the library
 
@@ -57,54 +74,52 @@ A measurement whose ping loss exceeds `HopDiagnosis.lossThresholdPercent` (2.0) 
 
 Higher download comes first; equal download is broken by higher upload. Measurements without throughput are not ranked; they are returned separately as "not measured" so a caller cannot mistake them for slow networks.
 
-### Codes follow first appearance
+### Name codes move to the switching tool
 
-A code mapping assigns "Network A", "Network B", … in the order names are first seen, then "Network AA", "Network AB" after Z. The same name always maps to the same code within one mapping. The mapping itself is never written to a file by this library.
+**Supersedes**: idd-19-compare-networks / Codes follow first appearance
 
-### Scan output names appear only in the terminal
-
-`scan` prints to standard output and writes no file. Names are printed only when the system returns them; otherwise the name column reads `(name hidden)` and a one-line note says Location Services authorization is needed.
+With no names in this repository, the name-to-code mapping has no caller here; it belongs with the names in #7's tool. The rule decided on #19 (names in the terminal, codes in files) carries over to that tool.
 
 ## Implementation Contract
 
 Behavior:
 
-- `mac-network-test scan` prints one line per nearby network with signal (dBm), noise (dBm, or `n/a` when the system reports 0), channel and band, strongest signal first, and marks saved networks with `saved` when names are readable. It exits 0 when the scan succeeds, including when it finds nothing, and exits non-zero with a one-line reason when there is no Wi-Fi interface or the scan throws.
+- `mac-network-test scan` prints one line per nearby network with signal (dBm), noise (dBm, or `n/a` when the system reports 0), channel and band, strongest signal first, no names, then one note about names. It exits 0 when the scan succeeds, including when it finds nothing, and exits non-zero with a one-line reason when there is no Wi-Fi interface or the scan throws. It writes no file.
 - Another package can `import NetworkDiagnosis` after depending on the library product `NetworkDiagnosis`.
 
 Interface (Swift, in `NetworkDiagnosis`):
 
 - `public protocol CommandRunning: Sendable { func run(_ executable: String, _ arguments: [String]) throws -> String }`
-- `NetworkQualityResult` gains `idleLatencyMs: Double?` and `responsivenessRPM: Double?`, both defaulting to nil in the initializer so existing call sites compile unchanged; `parse` fills them from `base_rtt` and `responsiveness` when present.
-- `public struct NetworkMeasurement: Equatable, Sendable` with `pingLossPercent: Double?`, `idleLatencyMs: Double?`, `responsivenessRPM: Double?`, `downMbps: Double?`, `upMbps: Double?`, `metered: Bool`.
+- `NetworkQualityResult` gains `idleLatencyMs: Double?`, `responsivenessRPM: Double?` and `interfaceName: String?`, defaulting to nil in the initializer so existing call sites compile unchanged; `parse` fills them from `base_rtt`, `responsiveness` and `interface_name` when present.
+- `public struct NetworkMeasurement: Equatable, Sendable` with `pingLossPercent: Double?`, `idleLatencyMs: Double?`, `responsivenessRPM: Double?`, `downMbps: Double?`, `upMbps: Double?`, `interfaceName: String?`, `throughTunnel: Bool`, `metered: Bool`.
 - `public enum NetworkProbe { public static func measure(using: CommandRunning, metered: Bool) throws -> NetworkMeasurement }`; it pings first, then runs `networkQuality -c` unless metered, so pings never overlap the load test.
+- `public enum MeteredWiFi { public static func current(timeout: TimeInterval = 2) -> Bool }`, reading the Wi-Fi-restricted path.
 - `public enum NetworkRanking` with `smoothest(_:)` and `fastest(_:)` taking `[(label: String, measurement: NetworkMeasurement)]`; `smoothest` returns labels in order, `fastest` returns `(ranked: [String], notMeasured: [String])`.
-- `public struct NetworkCodes` with `public mutating func code(for name: String) -> String`.
+- A pure scan formatter in `NetworkDiagnosis` taking scanned networks (signal, noise, channel, band) and returning lines.
 
 Failure modes:
 
-- Unparseable `networkQuality` output leaves the four `networkQuality` fields nil; unparseable ping output leaves `pingLossPercent` nil. Neither throws; a command that cannot be launched throws.
+- Unparseable `networkQuality` output leaves its fields nil; unparseable ping output leaves `pingLossPercent` nil. Neither throws; a command that cannot be launched throws.
 - Measurements with nil fields are placed by the ordering rules above, never dropped silently from `smoothest`.
 
 Acceptance:
 
 - Unit tests for every spec example, each file carrying `spec-example: <capability> / <Example title>`.
 - `swift build` and `swift test` pass.
-- `scan` run on a real Mac, with the result and macOS version recorded in the README's tested notes.
+- `scan` and `MeteredWiFi.current()` run on a real Mac, with results and macOS version recorded in the README's tested notes.
 
 Scope:
 
-- In: the spike, `scan`, the library product, `CommandRunning`, `NetworkProbe`, `NetworkRanking`, `NetworkCodes`, the `NetworkQualityResult` fields, README updates.
-- Out: any multi-network command, Wi-Fi switching, writing measurements to files, moving `check` or `throughput` onto `NetworkProbe`.
+- In: `scan`, the library product, `CommandRunning`, `NetworkProbe`, `MeteredWiFi`, `NetworkRanking`, the scan formatter, the `NetworkQualityResult` fields, README updates.
+- Out: names, saved-network matching, name codes, any multi-network command, Wi-Fi switching, writing measurements to files, moving `check` or `throughput` onto `NetworkProbe`, any app bundle or entitlement.
 
 ## Risks / Trade-offs
 
-- [Authorization is impossible for a command-line tool] → `scan` ships without names; the fallback is recorded for #7.
-- [An authorization prompt confuses users of a network tool] → the usage description states that macOS requires it to show network names and that the names stay on this Mac.
-- [`isExpensive` does not flag a hotspot] → the spike tests it; until then the README marks metered detection as untested.
-- [One snapshot is not representative] → every measurement is a point in time; callers should show when it was taken. This is recorded in the #19 diagnosis as residue.
+- [An ordinary Wi-Fi also reports expensive on its Wi-Fi path] → the conservative result is skipping speed tests on it; task 1.3 measures this when an ordinary Wi-Fi is available, and the README keeps it untested until then.
+- [The Wi-Fi path is metered but traffic goes through wired Ethernet] → the probe skips the speed test although it would be free; accepted, since the probe exists to compare Wi-Fi networks.
+- [One snapshot is not representative] → every measurement is a point in time; callers should show when it was taken. Recorded in the #19 diagnosis as residue.
 
 ## Open Questions
 
-- Which of the three authorization routes works (spike).
-- Whether a phone hotspot sets `NWPath.isExpensive` (spike).
+- Whether an ordinary Wi-Fi network reports `isExpensive=false` on its Wi-Fi path (task 1.3).
+- For #7: whether re-authorization after an update is caused by the code hash or the app's path.
