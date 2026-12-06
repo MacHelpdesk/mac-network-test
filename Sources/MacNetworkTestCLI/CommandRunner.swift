@@ -1,4 +1,5 @@
 import Foundation
+import NetworkDiagnosis
 
 struct CommandError: Error, CustomStringConvertible {
     let executable: String
@@ -25,4 +26,11 @@ func runCommand(_ executable: String, _ arguments: [String]) throws -> String {
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
     return String(decoding: data, as: UTF8.self)
+}
+
+/// The real process runner, for library code that takes a `CommandRunning`.
+struct ProcessRunner: CommandRunning {
+    func run(_ executable: String, _ arguments: [String]) throws -> String {
+        try runCommand(executable, arguments)
+    }
 }
