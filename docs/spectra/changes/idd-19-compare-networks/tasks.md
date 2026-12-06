@@ -2,7 +2,7 @@
 
 - [x] 1.1 Location authorization spike runs before any name-dependent code: try (a) the signed executable with an embedded Info.plist carrying `NSLocationUsageDescription`, (b) a minimal `.app` bundle, (c) the executable launched by an already-authorized app; for each, record whether CoreWLAN scan results, saved profiles and the current network return names. Done when the three results, the macOS version and the chosen route are written to `~/.config/mac-network-test/records/` and summarized (without any network name) in a comment on #19.
 - [x] 1.2 On a phone hotspot with a VPN on, read `isExpensive` and `isConstrained` from both the default path and the Wi-Fi-restricted path, and time one `/sbin/ping -c 20 -i 0.2 -q 1.1.1.1` plus one `/usr/bin/networkQuality -c` to check the estimate that the probe runs networkQuality once plus 20 internet pings in about 40 seconds. Done when both readings and the timing are recorded in the records file and the #19 comment. (Result: Wi-Fi path expensive, default path not; 50 s measured.)
-- [ ] 1.3 On an ordinary (non-hotspot) Wi-Fi network, read `isExpensive` and `isConstrained` from the Wi-Fi-restricted path, without running `networkQuality`. Done when the reading is recorded in the records file, a comment on #19 and the README's tested notes; if it reports expensive, reopen the metered networks get pings only decision through `/spectra-ingest`.
+- [x] 1.3 On an ordinary (non-hotspot) Wi-Fi network, read `isExpensive` and `isConstrained` from the Wi-Fi-restricted path, without running `networkQuality`. Done when the reading is recorded in the records file, a comment on #19 and the README's tested notes; if it reports expensive, reopen the metered networks get pings only decision through `/spectra-ingest`.
 
 ## 2. Measuring one network (network-probe)
 
@@ -25,5 +25,5 @@ Change note (2026-12-06, not a task): the earlier pending task "Codes replace na
 
 ## 5. Documentation and final checks
 
-- [ ] 5.1 README describes `scan`, why it shows no names (names need an authorized app; the switching tool from #7 provides them, and name codes move to the switching tool), and the spike results from 1.1 and 1.2 (and 1.3 when done), each marked tested (with macOS version) or untested. Verified by reading the README section against the records file. [after: 4.2, 2.4]
-- [ ] 5.2 Full check: `swift build` and `swift test` pass, every spec example marker listed in 2.1–4.1 is found by `grep -rn "spec-example:" Tests`, and `mac-network-test check` still prints steps 1, 6, 2, 5 and 8. [after: 2.3, 3.2, 4.2, 5.1]
+- [x] 5.1 README describes `scan`, why it shows no names (names need an authorized app; the switching tool from #7 provides them, and name codes move to the switching tool), and the spike results from 1.1 and 1.2 (and 1.3 when done), each marked tested (with macOS version) or untested. Verified by reading the README section against the records file. [after: 4.2, 2.4]
+- [x] 5.2 Full check: `swift build` and `swift test` pass, every spec example marker listed in 2.1–4.1 is found by `grep -rn "spec-example:" Tests`, and `mac-network-test check` still prints steps 1, 6, 2, 5 and 8. [after: 2.3, 3.2, 4.2, 5.1]
