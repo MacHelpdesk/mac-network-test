@@ -13,8 +13,8 @@
 
 ## 3. Ranking (network-ranking)
 
-- [ ] 3.1 Smoothest ranking puts lossy networks last: tests first, tagged `spec-example: network-ranking / four networks ranked by smoothness` and `spec-example: network-ranking / metered network without responsiveness`, then implement `NetworkRanking.smoothest` following the decision that smoothest ordering puts lossy networks last, then sorts by responsiveness, using `HopDiagnosis.lossThresholdPercent` as the threshold. Verified by `swift test`. [after: 2.2]
-- [ ] 3.2 Fastest ranking sorts by download and lists unmeasured networks apart: test first, tagged `spec-example: network-ranking / three networks ranked by speed`, then implement `NetworkRanking.fastest` returning `ranked` and `notMeasured`, per the decision that fastest ordering sorts by download rate. Verified by `swift test`. [after: 3.1]
+- [x] 3.1 Smoothest ranking puts lossy networks last: tests first, tagged `spec-example: network-ranking / four networks ranked by smoothness` and `spec-example: network-ranking / metered network without responsiveness`, then implement `NetworkRanking.smoothest` following the decision that smoothest ordering puts lossy networks last, then sorts by responsiveness, using `HopDiagnosis.lossThresholdPercent` as the threshold. Verified by `swift test`. [after: 2.2]
+- [x] 3.2 Fastest ranking sorts by download and lists unmeasured networks apart: test first, tagged `spec-example: network-ranking / three networks ranked by speed`, then implement `NetworkRanking.fastest` returning `ranked` and `notMeasured`, per the decision that fastest ordering sorts by download rate. Verified by `swift test`. [after: 3.1]
 
 Change note (2026-12-06, not a task): the earlier pending task "Codes replace names in first-appearance order" (`NetworkCodes`) is cancelled, not completed. It is replaced by the decision that name codes move to the switching tool (#7).
 
