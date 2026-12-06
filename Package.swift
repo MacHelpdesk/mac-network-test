@@ -9,6 +9,7 @@ let package = Package(
     ],
     products: [
         .executable(name: "mac-network-test", targets: ["MacNetworkTestCLI"]),
+        .library(name: "NetworkDiagnosis", targets: ["NetworkDiagnosis"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
