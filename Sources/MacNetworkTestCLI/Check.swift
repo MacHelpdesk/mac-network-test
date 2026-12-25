@@ -26,7 +26,7 @@ struct Check: ParsableCommand {
         print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
         if let wifi { reportWiFi(wifi, inUse: onWiFi) }
         let busyBefore = reportOwnTraffic(interface: route.interface)
-        try reportHops(gateway: route.gateway, interface: route.interface, onWiFi: onWiFi, busyBefore: busyBefore)
+        try reportHops(route: route, onWiFi: onWiFi, busyBefore: busyBefore)
         try reportMTU()
         try reportIPv6()
 
@@ -42,10 +42,12 @@ struct Check: ParsableCommand {
         print("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
     }
 
-    private func reportHops(gateway: String, interface: String, onWiFi: Bool, busyBefore: Bool) throws {
+    private func reportHops(route: DefaultRoute, onWiFi: Bool, busyBefore: Bool) throws {
         print("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
         // Sample own traffic across the ping window too: syncing that starts mid-ping distorts it as much.
-        let measured = try measuringOwnTraffic(on: interface) { (try ping(gateway), try ping(Self.internetHost)) }
+        let measured = try measuringOwnTraffic(on: route.interface) {
+            (try ping(route.gateway), try ping(Self.internetHost))
+        }
         let (gatewayStats, internetStats) = measured.result
         let busyDuring = measured.rates.map { TrafficRate.isBusy(downMbps: $0.down, upMbps: $0.up) } ?? false
         print(pingLine("gateway ", gatewayStats))
@@ -57,8 +59,8 @@ struct Check: ParsableCommand {
         if let caveat = TrafficRate.busyCaveat(beforePings: busyBefore, duringPings: busyDuring) {
             print("    ⚠ " + caveat)
         }
-        let verdict = HopDiagnosis.locate(gateway: gatewayStats, internet: internetStats)
-        print("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi))
+        print("    → " + HopDiagnosis.reading(
+            gateway: gatewayStats, internet: internetStats, route: route, onWiFi: onWiFi))
     }
 
     private func reportMTU() throws {

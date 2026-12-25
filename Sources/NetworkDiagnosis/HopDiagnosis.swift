@@ -37,6 +37,19 @@ public enum HopDiagnosis {
         return pathDegraded ? .upstreamProblem : .healthy
     }
 
+    /// One-line reading of step 2. `locate` takes the gateway for the first hop; behind a tunnel it is the
+    /// tunnel's far end, possibly farther away than the internet host, so no hop verdict is drawn there.
+    public static func reading(
+        gateway: PingStats, internet: PingStats, route: DefaultRoute, onWiFi: Bool
+    ) -> String {
+        if route.isTunnel {
+            return "traffic goes through a tunnel (usually a VPN), so the gateway here is the far end of the tunnel, "
+                + "not the local router: these pings measure the path through the tunnel and cannot tell local "
+                + "trouble from upstream; to judge the local network, disconnect the VPN and rerun"
+        }
+        return explanation(for: locate(gateway: gateway, internet: internet), onWiFi: onWiFi)
+    }
+
     /// One-line reading of a verdict. `onWiFi` keeps Wi-Fi advice off wired links.
     public static func explanation(for verdict: HopVerdict, onWiFi: Bool) -> String {
         switch verdict {
