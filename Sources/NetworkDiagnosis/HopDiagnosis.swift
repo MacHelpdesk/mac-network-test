@@ -43,9 +43,12 @@ public enum HopDiagnosis {
         gateway: PingStats, internet: PingStats, route: DefaultRoute, onWiFi: Bool
     ) -> String {
         if route.isTunnel {
+            let finding = internet.received == 0
+                ? "the internet host answers no pings, which the VPN or a network on the way may be blocking, "
+                    + "so ping cannot judge the path"
+                : "these pings measure the path through the tunnel and cannot tell local trouble from upstream"
             return "traffic goes through a tunnel (usually a VPN), so the gateway here is the far end of the tunnel, "
-                + "not the local router: these pings measure the path through the tunnel and cannot tell local "
-                + "trouble from upstream; to judge the local network, disconnect the VPN and rerun"
+                + "not the local router: " + finding + "; to judge the local network, disconnect the VPN and rerun"
         }
         return explanation(for: locate(gateway: gateway, internet: internet), onWiFi: onWiFi)
     }

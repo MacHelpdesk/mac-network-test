@@ -53,6 +53,24 @@ struct HopExplanationTests {
         #expect(!text.contains("Wi-Fi"))
     }
 
+    @Test(arguments: [
+        // Constructed cases: the tunnel's far end answers, and neither hop answers.
+        PingStats(transmitted: 50, received: 50, lossPercent: 0.0,
+                  roundTrip: RoundTrip(minMs: 12.0, avgMs: 53.1, maxMs: 155.9, stddevMs: 30.0)),
+        PingStats(transmitted: 50, received: 0, lossPercent: 100.0, roundTrip: nil),
+    ])
+    func `Behind a tunnel a silent internet host is named as such, not as a measured path`(gateway: PingStats) {
+        let internet = PingStats(transmitted: 50, received: 0, lossPercent: 100.0, roundTrip: nil)
+        let text = HopDiagnosis.reading(
+            gateway: gateway, internet: internet,
+            route: DefaultRoute(gateway: "192.0.2.1", interface: "utun4"), onWiFi: false)
+        #expect(text.contains("far end of the tunnel"))
+        #expect(text.contains("disconnect the VPN"))
+        #expect(text.contains("blocking"))
+        #expect(text.contains("cannot judge the path"))
+        #expect(!text.contains("measure the path"))
+    }
+
     @Test(arguments: [true, false])
     func `Off a tunnel the reading is the hop verdict's explanation`(onWiFi: Bool) {
         let gateway = PingStats(transmitted: 50, received: 50, lossPercent: 0.0,
