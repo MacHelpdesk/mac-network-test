@@ -34,7 +34,7 @@ swift build -c release
 | 步驟 | 量什麼 | 怎麼判讀 |
 |------|--------|----------|
 | 1. Wi-Fi 連線 | 訊號、雜訊、連線速率 | 訊號強於 -67 dBm、連線速率遠高於實測頻寬 → 瓶頸不在 Wi-Fi |
-| 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後；閘道完全不回 ping、外網異常 → 第一跳量不到，問題可能在本地連線、閘道或上游，單靠 ping 分不出來 |
+| 2. 分層 ping | 閘道、外網各 30–50 次 | 掉包或排隊延遲從哪一跳開始，問題就在那一跳。排隊延遲是平均延遲減最低延遲，超過 20 ms 或掉包超過 2% 算異常。閘道與外網都異常 → 本地網路擁擠；只有閘道異常 → 路由器壓低回應 ping 的優先順序（見量測陷阱）；只有外網異常 → 問題在閘道之後；閘道完全不回 ping、外網異常 → 第一跳量不到，問題可能在本地連線、閘道或上游，單靠 ping 分不出來；外網完全不回 ping → 這個網路可能擋掉 ping，路徑量不到，不判斷問題在哪一跳 |
 | 3. 上下行同時跑 vs 分開跑 | `networkQuality` 與 `networkQuality -s` | Wi-Fi 同一時間只能往一個方向傳：同時跑時兩個方向互相分掉頻寬 → Wi-Fi 是瓶頸；互不影響 → 瓶頸在後面的有線段。`throughput` 的判準：兩個方向各算「同時跑／分開跑」的速度比再相加，不超過 1.3 → 一次只能傳一個方向；至少 1.7 → 互不影響；介於兩者之間 → 分不出來，重量一次 |
 | 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢；連線數增加總速度也不變、曲線平、波動很小 → 整台裝置或整條線路有固定上限（被限速，或線路容量就這麼小）。`throughput` 的判準（cv 是每秒速度的標準差除以平均，第 1 秒是暖身、不計）：8 條對 1 條不超過 1.3 倍、8 條的 cv 不超過 0.15 → 固定上限；至少 3 倍、單條的 cv 不超過 0.15 → 每條連線限速；至少 1.5 倍、單條的 cv 超過 0.3 → 被掉包拖慢；其餘 → 分不出來，多半是壅塞，換時段重量 |
 | 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
@@ -57,6 +57,7 @@ swift build -c release
 - `networksetup -getMTU` 顯示的可能只是執行期的值，不代表有寫進設定。
 - ping 閘道沒回或特別慢，不一定是問題：路由器常會壓低回應自己 ping 的優先順序。往外網的封包也要穿過閘道，若它們不掉包也不慢，閘道的轉送就沒有問題。
 - 閘道一個 ping 都不回（多半是擋掉 ping，也可能是掉包或故障），第一跳就量不到；這時外網再有掉包或延遲，原因可能在本地連線、閘道或上游任何一處，不能直接歸給其中之一。
+- 外網一個 ping 都不回，不代表路徑有問題：旅館、辦公室、要登入的網路常會擋掉 ping。這時不管閘道的量測值如何，都不能說問題在上游或在本地。
 - `curl -6 <主機名>` 成功不代表 IPv6 通：沒有 IPv6 連線時，系統可能把位址映射成 IPv4（`::ffff:a.b.c.d`），連線其實走 IPv4。要測 IPv6，連 IPv6 位址字面，並確認對方位址不是 IPv4-mapped。
 - IPv4 與 IPv6 可以走不同的介面（例如開著 VPN 時），只看 IPv4 預設路由那張介面，會漏看別張介面上的 IPv6。
 
@@ -97,7 +98,7 @@ swift build -c release
 | Step | Measures | How to read it |
 |------|----------|----------------|
 | 1. Wi-Fi link | Signal, noise, link rate | Signal stronger than -67 dBm and a link rate far above measured throughput → Wi-Fi is not the bottleneck |
-| 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway; gateway answers no pings and the internet hop is degraded → the first hop is unmeasured, so the cause could be the local link, the gateway, or upstream, and ping alone cannot tell |
+| 2. Hop-by-hop ping | 30–50 pings each to the gateway and the internet | Loss or queueing delay starts at the hop where the problem is. Queueing delay is the average minus the minimum round trip; over 20 ms, or loss over 2%, counts as degraded. Both hops degraded → the local network is congested; only the gateway → the router deprioritizes pings to itself (see the traps below); only the internet hop → the problem is past the gateway; gateway answers no pings and the internet hop is degraded → the first hop is unmeasured, so the cause could be the local link, the gateway, or upstream, and ping alone cannot tell; internet host answers no pings → this network may be blocking them, so the path is unmeasured and no hop is blamed |
 | 3. Concurrent vs sequential up/down | `networkQuality` and `networkQuality -s` | Wi-Fi transmits in one direction at a time: if the two directions split capacity when run together, Wi-Fi is the bottleneck; if they don't, the bottleneck is on the wired side. `throughput` sums each direction's together/apart speed ratio: at most 1.3 → one direction at a time; at least 1.7 → independent; in between → cannot tell, measure again |
 | 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP; adding streams leaves the total unchanged, with a flat, steady curve → a fixed ceiling for the whole device or line (a configured cap, or the line's capacity). `throughput` uses these thresholds (cv is the per-second rate's standard deviation over its mean; the first second is warm-up and is dropped): 8 streams at most 1.3× one stream with an 8-stream cv of at most 0.15 → fixed ceiling; at least 3× with a single-stream cv of at most 0.15 → per-connection cap; at least 1.5× with a single-stream cv above 0.3 → loss-limited; anything else → no clear shape, usually congestion, so measure again at another hour |
 | 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
@@ -120,6 +121,7 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - `networksetup -getMTU` may show a runtime value that was never written to the configuration.
 - Unanswered or slow pings to the gateway are not necessarily a problem: routers often deprioritize replies to pings addressed to themselves. Internet pings cross the gateway too; if they are neither lossy nor slow, its forwarding is fine.
 - A gateway that answers no pings at all (usually blocking them, possibly losing them or failing) leaves the first hop unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
+- An internet host that answers no pings at all does not mean the path is bad: hotel, office and sign-in networks often block ping. Whatever the gateway readings are, do not blame upstream or the local network.
 - `curl -6 <hostname>` succeeding does not mean IPv6 works: without IPv6 connectivity the system may map the address onto IPv4 (`::ffff:a.b.c.d`), and the connection actually uses IPv4. To test IPv6, connect to a literal IPv6 address and check that the peer address is not IPv4-mapped.
 - IPv4 and IPv6 can leave through different interfaces (for example with a VPN on); looking only at the IPv4 default route's interface misses IPv6 on another one.
 

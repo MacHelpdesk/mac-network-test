@@ -8,6 +8,8 @@ public enum HopVerdict: Equatable, Sendable, CaseIterable {
     case gatewayDeprioritizesICMP
     /// Gateway answers no pings at all, so the first hop cannot be judged; the path through it is degraded.
     case gatewayUnmeasurable
+    /// The internet host answers no pings at all, so the path cannot be judged, whatever the gateway did.
+    case internetUnmeasurable
 }
 
 public enum HopDiagnosis {
@@ -24,7 +26,9 @@ public enum HopDiagnosis {
     /// A gateway that looks bad while the path through it is clean is only slow to answer its own pings.
     /// A gateway that answers no pings at all is unmeasured: with a degraded path, the trouble could be
     /// on the local link, at the gateway, or upstream, and ping cannot tell which.
+    /// An internet host that answers no pings at all says nothing about the path: many networks block ICMP.
     public static func locate(gateway: PingStats, internet: PingStats) -> HopVerdict {
+        if internet.received == 0 { return .internetUnmeasurable }
         let pathDegraded = isDegraded(internet)
 
         // A gateway that answers nothing gives no evidence about the first hop either way.
@@ -51,6 +55,9 @@ public enum HopDiagnosis {
             "the gateway does not answer pings, so the first hop cannot be judged on its own; "
                 + "traffic through it is lossy or slow, and ping alone cannot tell whether the cause is "
                 + "the local link, the gateway, or something upstream"
+        case .internetUnmeasurable:
+            "the internet host answers no pings: this network may be blocking them "
+                + "(common on hotel, office and sign-in networks), so ping cannot judge the path"
         }
     }
 

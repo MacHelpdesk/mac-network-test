@@ -73,6 +73,20 @@ struct HopDiagnosisTests {
         #expect(HopDiagnosis.locate(gateway: gateway, internet: internet) == .gatewayUnmeasurable)
     }
 
+    @Test(arguments: [
+        // Constructed cases: clean, silent and degraded gateway.
+        PingStats(transmitted: 50, received: 50, lossPercent: 0.0,
+                  roundTrip: RoundTrip(minMs: 1.0, avgMs: 2.0, maxMs: 4.0, stddevMs: 0.5)),
+        PingStats(transmitted: 50, received: 0, lossPercent: 100.0, roundTrip: nil),
+        PingStats(transmitted: 50, received: 44, lossPercent: 12.0,
+                  roundTrip: RoundTrip(minMs: 4.0, avgMs: 60.0, maxMs: 210.0, stddevMs: 50.0)),
+    ])
+    func `Internet host that never answers pings gives no evidence about the path`(gateway: PingStats) {
+        // Networks that block ICMP look like this, so total silence is not loss.
+        let internet = PingStats(transmitted: 50, received: 0, lossPercent: 100.0, roundTrip: nil)
+        #expect(HopDiagnosis.locate(gateway: gateway, internet: internet) == .internetUnmeasurable)
+    }
+
     @Test func `Clean and fast on both hops is healthy`() {
         let gateway = PingStats(transmitted: 50, received: 50, lossPercent: 0.0,
                                 roundTrip: RoundTrip(minMs: 1.0, avgMs: 2.0, maxMs: 4.0, stddevMs: 0.5))

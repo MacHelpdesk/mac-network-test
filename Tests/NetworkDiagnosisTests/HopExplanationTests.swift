@@ -26,6 +26,17 @@ struct HopExplanationTests {
         #expect(!text.contains("Ethernet"))
     }
 
+    @Test(arguments: [true, false])
+    func `Unmeasurable internet names blocked pings and claims no loss, delay or location`(onWiFi: Bool) {
+        let text = HopDiagnosis.explanation(for: .internetUnmeasurable, onWiFi: onWiFi)
+        #expect(text.contains("blocking"))
+        #expect(text.contains("cannot judge the path"))
+        #expect(!text.contains("lossy or slow"))
+        #expect(!text.contains("past the gateway"))
+        #expect(!text.contains("Wi-Fi"))
+        #expect(!text.contains("Ethernet"))
+    }
+
     @Test(arguments: HopVerdict.allCases, [true, false])
     func `Every verdict has an explanation on either link`(verdict: HopVerdict, onWiFi: Bool) {
         #expect(!HopDiagnosis.explanation(for: verdict, onWiFi: onWiFi).isEmpty)
