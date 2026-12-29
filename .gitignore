@@ -8,5 +8,8 @@
 results/
 *.log
 
+# IDD config — per machine; the CI gate refuses a tracked one
+.claude/.idd/local.json
+
 # IDD tree-lock (idd-tree-lock.sh #183) — per-machine session state, not tracked
 .claude/.idd/tree-lock
