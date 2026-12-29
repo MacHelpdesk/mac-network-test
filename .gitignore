@@ -11,5 +11,8 @@ results/
 # IDD tree-lock (idd-tree-lock.sh #183) — per-machine session state, not tracked
 .claude/.idd/tree-lock
 
+# IDD config — per machine; the CI gate refuses a tracked one
+.claude/.idd/local.json
+
 # Spectra app data
 .spectra/
