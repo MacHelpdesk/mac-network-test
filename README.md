@@ -1,7 +1,7 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路。
-> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, and `scan` lists nearby Wi-Fi networks.
+> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路，`quick` 先顯示目前 Wi-Fi 的名稱再快速檢查。
+> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, `scan` lists nearby Wi-Fi networks, and `quick` names the current Wi-Fi before a fast check.
 
 ---
 
@@ -24,6 +24,7 @@ swift build -c release
 .build/release/mac-network-test check
 .build/release/mac-network-test throughput
 .build/release/mac-network-test scan
+.build/release/mac-network-test quick
 ```
 
 `check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
@@ -31,6 +32,10 @@ swift build -c release
 `throughput` 約 2–3 分鐘，跑步驟 3 與 4。它會塞滿線路，在快的網路上會用掉數百 MB，不要在計費的連線（例如手機熱點）上跑。測速期間不 ping，也不印測速伺服器的名稱（名稱帶有地區代碼）。
 
 `scan` 幾秒鐘，不連上任何網路，列出附近每個 Wi-Fi 網路的訊號、雜訊、通道與頻段，由強到弱。它不讀、也不顯示網路名稱與 BSSID，不寫任何檔案（原因見〈比較網路〉）。
+
+`quick` 約半分鐘。先印目前 Wi-Fi 的名稱，再同時量閘道與外網的 ping（各 50 次）、對本機／閘道／外網的新 TCP 連線（各 20 次）、這台 Mac 的流量與用量最多的程式。量完再讀一次名稱，換了網路就提醒這次結果不能用，結束碼 1。加 `--speed` 會再單獨跑一次 `networkQuality -c -s`，總共約一分鐘，在快的網路上會用掉 1 GB 左右；計費網路會跳過。**它會在終端機印出網路名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
+
+TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失敗——連本機自己都失敗 → 這台 Mac 太忙或有過濾；閘道也失敗 → Wi-Fi 或本地網路；閘道正常 → 閘道的轉送或之後。路由器常有不回應的埠，所以閘道以回應最多的那個埠為準；測的埠全都不回應時，分不出是哪一段。
 
 ### 診斷步驟
 
@@ -71,11 +76,13 @@ swift build -c release
 - `MeteredWiFi.current`：讀限定 Wi-Fi 的路徑判斷是不是計費網路（手機熱點、低數據模式）；讀不到就當成計費。
 - `NetworkRanking`：「最順」（掉包超過 2% 的排最後，其餘依 responsiveness）與「最快」（依下載速度）兩個排名，分開列。
 
-這個 repo 不比較多個網路、不切換 Wi-Fi，也不處理網路名稱，這些在 #7 的工具裡。
+這個 repo 不比較多個網路、不切換 Wi-Fi，也不處理其他網路的名稱（`quick` 只讀目前連著的這一個），這些在 #7 的工具裡。
 
 已實測（macOS 27.3，2026-12-06／07）：
 
-- 網路名稱：只有用 Developer ID 簽章、帶 `com.apple.security.personal-information.location` entitlement 的 `.app` 自己執行時，系統才會詢問並給出名稱。命令列執行檔（直接執行，或由已授權的 app 啟動）、沒有 entitlement 的 app，系統都不詢問、不登記，名稱一律讀不到。所以 `scan` 不顯示名稱。
+- 網路名稱（CoreWLAN，也就是 `scan` 用的介面）：只有用 Developer ID 簽章、帶 `com.apple.security.personal-information.location` entitlement 的 `.app` 自己執行時，系統才會詢問並給出名稱。命令列執行檔（直接執行，或由已授權的 app 啟動）、沒有 entitlement 的 app，系統都不詢問、不登記，名稱一律讀不到。所以 `scan` 不顯示名稱。
+- 目前連著的網路名稱（macOS 27.4，2026-12-29）：沒有位置授權的命令列執行檔，從 `system_profiler SPAirPortDataType -json` 讀得到，`ipconfig getsummary` 讀到的則是遮掉的。`quick` 用前者。
+- `quick --speed`（macOS 27.4，一般 Wi-Fi）：55 秒跑完，前後名稱相同，結束碼 0。
 - 計費網路：手機熱點、流量走 VPN 時，預設路徑回報不是計費，限定 Wi-Fi 的路徑回報是計費；一般 Wi-Fi 的 Wi-Fi 路徑回報不是計費。
 - `NetworkProbe` 量一個網路：在經 VPN 的手機熱點上量到 50 秒。
 - `scan`：列出附近網路、結束碼 0、沒有寫檔。
@@ -84,11 +91,12 @@ swift build -c release
 
 - `MeteredWiFi.current` 本身在「手機熱點＋VPN」上回報計費（熱點那次是用同樣讀法的測試程式量的）。
 - `scan` 在沒有 Wi-Fi 介面的 Mac 上的錯誤訊息與結束碼。
+- `quick` 在這些情況的實跑：中途換網路、計費網路跳過測速、流量走 VPN 或有線、macOS 把名稱遮掉。前後名稱比對與遮掉的判斷只有單元測試。
 - 授權過的 app 重新編譯後又被詢問一次，是簽章雜湊還是 app 路徑造成的。
 
 ### 隱私
 
-診斷輸出會透露位置：BSSID 在公開的 Wi-Fi 資料庫裡查得到接近確切的地點，SSID、路由器名稱、閘道 IP、ISP 路由也能拼出使用者在哪裡。工具的輸出預設會遮掉這些欄位；分享結果前請再看一次。
+診斷輸出會透露位置：BSSID 在公開的 Wi-Fi 資料庫裡查得到接近確切的地點，SSID、路由器名稱、閘道 IP、ISP 路由也能拼出使用者在哪裡。工具的輸出預設會遮掉這些欄位，只有 `quick` 會在終端機印出目前網路的名稱；分享結果前請再看一次。
 
 這個 repo 是公開的，只放診斷方法與工具。量測結果預設寫在 `results/`，這個資料夾不進 git；要保存自己的量測紀錄，請放在另一個私人 repo 或只留在本機。
 
@@ -113,6 +121,7 @@ swift build -c release
 .build/release/mac-network-test check
 .build/release/mac-network-test throughput
 .build/release/mac-network-test scan
+.build/release/mac-network-test quick
 ```
 
 `check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
@@ -120,6 +129,10 @@ swift build -c release
 `throughput` takes two to three minutes and runs steps 3 and 4. It fills the connection and can use several hundred MB on a fast network, so avoid metered links such as a phone hotspot. It sends no pings while measuring and does not print the test server's name, which carries a region code.
 
 `scan` takes a few seconds and joins nothing: it lists each nearby Wi-Fi network's signal, noise, channel and band, strongest first. It does not read or show network names or BSSIDs and writes no file (see Comparing networks for why).
+
+`quick` takes about half a minute. It prints the current Wi-Fi's name first, then measures side by side: pings to the gateway and the internet (50 each), new TCP connections to this Mac, the gateway and the internet (20 each), this Mac's traffic and the programs using most of it. It reads the name again at the end; if the network changed, it says not to use the results and exits 1. `--speed` adds one `networkQuality -c -s`, run alone, for about a minute in total; it can use around 1 GB on a fast network and is skipped on metered Wi-Fi. **It prints the network's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
+
+How TCP is read: more than 2% of internet connections failing counts as trouble, and the first place that fails locates it. Connections inside this Mac fail: the Mac is overloaded or filtering. The gateway fails too: Wi-Fi or the local network. The gateway is fine: its forwarding, or past it. Routers often leave ports silent, so the gateway is judged by the port that answers most; if no tested port answers, the parts cannot be told apart.
 
 ### Steps
 
@@ -160,11 +173,13 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - `MeteredWiFi.current` reads the Wi-Fi-restricted path to tell whether the network is metered (phone hotspot, Low Data Mode); if it cannot be read, it counts as metered.
 - `NetworkRanking` gives two separate rankings: smoothest (networks losing more than 2% of pings last, the rest by responsiveness) and fastest (by download rate).
 
-This repository does not compare several networks, switch Wi-Fi, or handle network names; the tool from #7 does.
+This repository does not compare several networks, switch Wi-Fi, or handle the names of other networks (`quick` reads only the current one); the tool from #7 does.
 
 Tested (macOS 27.3, 2026-12-06/07):
 
-- Network names: macOS asks for and grants them only to a `.app` signed with Developer ID and the `com.apple.security.personal-information.location` entitlement, running as its own process. A command-line executable (run directly, or launched by an authorized app) and an app without the entitlement are neither asked about nor listed, and never see names. So `scan` shows no names.
+- Network names through CoreWLAN, which `scan` uses: macOS asks for and grants them only to a `.app` signed with Developer ID and the `com.apple.security.personal-information.location` entitlement, running as its own process. A command-line executable (run directly, or launched by an authorized app) and an app without the entitlement are neither asked about nor listed, and never see names. So `scan` shows no names.
+- The current network's name (macOS 27.4, 2026-12-29): a command-line executable without Location Services reads it from `system_profiler SPAirPortDataType -json`, while `ipconfig getsummary` returns it redacted. `quick` uses the former.
+- `quick --speed` (macOS 27.4, ordinary Wi-Fi): finished in 55 seconds with the same name at both ends, exit 0.
 - Metered networks: on a phone hotspot with a VPN carrying the traffic, the default path reports not metered and the Wi-Fi-restricted path reports metered; on an ordinary Wi-Fi network the Wi-Fi path reports not metered.
 - `NetworkProbe` took 50 seconds for one network, measured on a phone hotspot behind a VPN.
 - `scan` lists nearby networks, exits 0 and writes no file.
@@ -173,10 +188,11 @@ Untested:
 
 - `MeteredWiFi.current` itself reporting metered on a phone hotspot behind a VPN (that reading was taken by a test program using the same path).
 - `scan`'s message and exit status on a Mac without a Wi-Fi interface.
+- `quick` run for real when the network changes midway, when metered Wi-Fi skips the speed test, when traffic goes through a VPN or a wired link, and when macOS withholds the name. Comparing names and recognising a withheld one have unit tests only.
 - Whether an authorized app is asked again after a rebuild because of its code hash or its path.
 
 ### Privacy
 
-Diagnostic output reveals location: a BSSID can be looked up in public Wi-Fi databases to a near-exact position, and SSIDs, router names, gateway IPs, and ISP routes narrow it down further. The tool redacts these fields by default; review results before sharing them.
+Diagnostic output reveals location: a BSSID can be looked up in public Wi-Fi databases to a near-exact position, and SSIDs, router names, gateway IPs, and ISP routes narrow it down further. The tool redacts these fields by default, except that `quick` prints the current network's name in the terminal; review results before sharing them.
 
 This repository is public and holds only the method and the tool. Results are written to `results/`, which git ignores; keep your own measurement records in a separate private repository, or only on your machine.
