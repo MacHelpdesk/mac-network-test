@@ -77,7 +77,7 @@ struct Quick: AsyncParsableCommand {
             for: TCPAssessment.verdict(loopback: local, gatewayPorts: gatewayPorts, internet: internet)))
 
         reportTraffic(from: countersBefore, to: countersAfter, seconds: elapsed)
-        for program in top { print("    \(format(Double(program.bytes) / 1e6)) MB  \(program.name)") }
+        for program in top { print("    \(format(Double(program.bytes) / 1e6)) MB  \(TerminalText.visible(program.name))") }
     }
 
     private func measureSpeed(route: DefaultRoute, metered: Bool) throws {
@@ -123,7 +123,7 @@ struct Quick: AsyncParsableCommand {
 
     private func describe(_ reading: CurrentWiFiName.Reading) -> String {
         switch reading {
-        case .name(let name): name
+        case .name(let name): TerminalText.visible(name)
         case .notConnected: "no Wi-Fi"
         case .hidden: "Wi-Fi, name hidden by macOS"
         case .unreadable: "Wi-Fi, name could not be read"
