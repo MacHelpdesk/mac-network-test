@@ -15,74 +15,107 @@ struct Check: ParsableCommand {
     static let internetHost = "1.1.1.1"
     static let pingCount = 50
 
+    @Flag(help: "Print one JSON document instead of text. It holds no Wi-Fi name and no address.")
+    var json = false
+
     func run() throws {
-        print("mac-network-test \(Version.current) — quick check, about a minute")
+        let startedAt = Date()
+        say("mac-network-test \(Version.current) — quick check, about a minute")
         guard let route = RouteParser.parseDefault(try runCommand("/sbin/route", ["-n", "get", "default"])) else {
             throw CheckError(description: "no default route: this Mac is not connected to a network")
         }
         let wifi = readWiFiLink()
         let onWiFi = wifi?.interfaceName == route.interface
 
-        print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
-        if let wifi { reportWiFi(wifi, inUse: onWiFi) }
-        let busyBefore = reportOwnTraffic(interface: route.interface)
-        try reportHops(route: route, onWiFi: onWiFi, busyBefore: busyBefore)
-        try reportMTU()
-        try reportIPv6()
+        let kind: LinkKind = onWiFi ? .wiFi : readLinkHardware().first { $0.interface == route.interface }?.kind
+            ?? LinkKind(interface: route.interface, isWiFi: false, isEthernet: false)
+        var report = CheckReport(
+            version: Version.current, startedAt: startedAt, interface: route.interface, kind: kind)
+
+        say("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
+        if let wifi {
+            reportWiFi(wifi, inUse: onWiFi)
+            report.wiFiSignal = .init(
+                rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, linkRateMbps: Int(wifi.transmitRateMbps),
+                phyMode: wifi.phyMode, band: wifi.band)
+        }
+        report.trafficBeforePings = reportOwnTraffic(interface: route.interface, say: say)
+        try reportHops(route: route, onWiFi: onWiFi, into: &report)
+        report.mtu = .init(try reportMTU())
+        report.ipv6 = try reportIPv6()
+        if json {
+            print(try report.json())
+            return
+        }
 
         print("\nFor throughput (steps 3–4), run: mac-network-test throughput")
         if onWiFi { print("If there is an Ethernet port, plug in and rerun to compare (step 7).") }
     }
 
-    private func reportWiFi(_ wifi: WiFiLink, inUse: Bool) {
-        print("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not carrying traffic)")")
-        print("    \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm (SNR \(wifi.rssiDBm - wifi.noiseDBm) dB), "
-            + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
-        print("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")
-        print("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
+    /// Prints for a person. With --json the document is all that goes to standard output.
+    private func say(_ line: String) {
+        if !json { print(line) }
     }
 
-    private func reportHops(route: DefaultRoute, onWiFi: Bool, busyBefore: Bool) throws {
-        print("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
+    private func reportWiFi(_ wifi: WiFiLink, inUse: Bool) {
+        say("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not carrying traffic)")")
+        say("    \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm (SNR \(wifi.rssiDBm - wifi.noiseDBm) dB), "
+            + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
+        say("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")
+        say("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
+    }
+
+    private func reportHops(route: DefaultRoute, onWiFi: Bool, into report: inout CheckReport) throws {
+        say("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
         // Sample own traffic across the ping window too: syncing that starts mid-ping distorts it as much.
         let measured = try measuringOwnTraffic(on: route.interface) {
             (try ping(route.gateway), try ping(Self.internetHost))
         }
         let (gatewayStats, internetStats) = measured.result
-        let busyDuring = measured.rates.map { TrafficRate.isBusy(downMbps: $0.down, upMbps: $0.up) } ?? false
-        print(pingLine("gateway ", gatewayStats))
-        print(pingLine("internet", internetStats) + "  (\(Self.internetHost))")
+        report.trafficDuringPings = measured.rates.map { .init(downMbps: $0.down, upMbps: $0.up) }
+        report.gatewayPing = gatewayStats.map(QuickReport.Ping.init)
+        report.internetPing = internetStats.map(QuickReport.Ping.init)
+        report.pingVerdict = HopDiagnosis.verdict(
+            gateway: gatewayStats, internet: internetStats, isTunnel: route.isTunnel).map { .init($0) }
+        say(pingLine("gateway ", gatewayStats))
+        say(pingLine("internet", internetStats) + "  (\(Self.internetHost))")
         guard let gatewayStats, let internetStats else {
-            print("    → ping output not recognised")
+            say("    → ping output not recognised")
             return
         }
-        if let caveat = TrafficRate.busyCaveat(beforePings: busyBefore, duringPings: busyDuring) {
-            print("    ⚠ " + caveat)
+        if let caveat = TrafficRate.busyCaveat(
+            beforePings: report.trafficBeforePings?.busy ?? false, duringPings: report.trafficDuringPings?.busy ?? false
+        ) {
+            say("    ⚠ " + caveat)
         }
-        print("    → " + HopDiagnosis.reading(
+        say("    → " + HopDiagnosis.reading(
             gateway: gatewayStats, internet: internetStats, route: route, onWiFi: onWiFi))
     }
 
-    private func reportMTU() throws {
-        print("\n[5] Path MTU (don't-fragment pings to \(Self.internetHost))")
-        switch MTUAnalysis.verdict(try MTUAnalysis.search(probe: probe)) {
+    private func reportMTU() throws -> MTUVerdict {
+        say("\n[5] Path MTU (don't-fragment pings to \(Self.internetHost))")
+        let verdict = MTUAnalysis.verdict(try MTUAnalysis.search(probe: probe))
+        switch verdict {
         case .noBlackHole:
-            print("    → 1500-byte packets pass: no MTU black hole")
+            say("    → 1500-byte packets pass: no MTU black hole")
         case .blackHole(let mtu):
-            print("    → black hole: packets larger than \(mtu) bytes vanish silently. "
+            say("    → black hole: packets larger than \(mtu) bytes vanish silently. "
                 + "TCP usually copes; VPN and video (UDP) may stall")
         case .undetermined:
-            print("    → no don't-fragment ping got through (ICMP probably blocked): MTU unknown")
+            say("    → no don't-fragment ping got through (ICMP probably blocked): MTU unknown")
         }
+        return verdict
     }
 
-    private func reportIPv6() throws {
-        print("\n[8] IPv6 (connection to [\(ipv6Target)])")
+    private func reportIPv6() throws -> CheckReport.IPv6 {
+        say("\n[8] IPv6 (connection to [\(ipv6Target)])")
         let reading = try probeIPv6()
         let status = IPv6Assessment.status(hasGlobalAddress: reading.hasGlobalAddress, connected: reading.connected)
-        print("    global address: \(reading.hasGlobalAddress ? "yes" : "no"), "
+        say("    global address: \(reading.hasGlobalAddress ? "yes" : "no"), "
             + "connection: \(reading.connected ? "yes" : "no")")
-        print("    → " + IPv6Assessment.explanation(for: status, resolver: reading.resolver))
+        say("    → " + IPv6Assessment.explanation(for: status, resolver: reading.resolver))
+        return .init(
+            hasGlobalAddress: reading.hasGlobalAddress, connected: reading.connected, resolver: reading.resolver)
     }
 
     private func ping(_ host: String) throws -> PingStats? {

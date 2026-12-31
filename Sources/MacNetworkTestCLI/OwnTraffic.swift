@@ -1,19 +1,19 @@
 import Foundation
 import NetworkDiagnosis
 
-/// Step 6. Returns whether this Mac was busy; unreadable counters count as not busy (nothing to flag).
-func reportOwnTraffic(interface: String) -> Bool {
-    print("\n[6] This Mac's own traffic on \(interface) (5 s)")
+/// Step 6. nil when the counters could not be read.
+func reportOwnTraffic(interface: String, say: (String) -> Void = { print($0) }) -> CheckReport.Rates? {
+    say("\n[6] This Mac's own traffic on \(interface) (5 s)")
     guard let rates = measuringOwnTraffic(on: interface, { Thread.sleep(forTimeInterval: 5) }).rates else {
-        print("    → could not read interface counters")
-        return false
+        say("    → could not read interface counters")
+        return nil
     }
-    let busy = TrafficRate.isBusy(downMbps: rates.down, upMbps: rates.up)
-    print("    \(format(rates.down)) Mbps down / \(format(rates.up)) Mbps up")
-    print(busy
+    let report = CheckReport.Rates(downMbps: rates.down, upMbps: rates.up)
+    say("    \(format(rates.down)) Mbps down / \(format(rates.up)) Mbps up")
+    say(report.busy
         ? "    → busy: something on this Mac is syncing or downloading; pause it and rerun"
         : "    → quiet: this Mac is not loading the network")
-    return busy
+    return report
 }
 
 /// Runs `work` while sampling this Mac's own traffic on `interface`; rates are nil if counters are unreadable.

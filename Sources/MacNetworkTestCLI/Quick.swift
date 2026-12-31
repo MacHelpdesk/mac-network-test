@@ -251,19 +251,21 @@ struct Quick: AsyncParsableCommand {
             say(pingLine("gateway ", pings.gateway))
         }
         say(pingLine("internet", pings.internet))
-        var hops: HopVerdict?
+        let isTunnel = link.identity.kind == .tunnel
+        let hops = HopDiagnosis.verdict(gateway: pings.gateway, internet: pings.internet, isTunnel: isTunnel)
         if let gateway = pings.gateway, let internet = pings.internet {
-            let verdict = HopDiagnosis.locate(gateway: gateway, internet: internet)
-            hops = verdict
-            say("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: link.onWiFi))
+            say("    → " + HopDiagnosis.reading(
+                gateway: gateway, internet: internet,
+                route: DefaultRoute(gateway: route.gateway ?? "", interface: route.interface), onWiFi: link.onWiFi))
         }
 
         say("\nNew TCP connections (\(Self.attempts) each)")
         let labels = ["this Mac"] + (gatewayPorts.isEmpty ? [] : ["gateway :53", "gateway :80"])
             + ["1.1.1.1", "8.8.8.8", "www.apple.com"]
         for (label, summary) in zip(labels, [local] + gatewayPorts + internet) { say(tcpLine(label, summary)) }
-        let connections = TCPAssessment.verdict(loopback: local, gatewayPorts: gatewayPorts, internet: internet)
-        say("    → " + TCPAssessment.explanation(for: connections))
+        let connections = TCPAssessment.verdict(
+            loopback: local, gatewayPorts: gatewayPorts, internet: internet, isTunnel: isTunnel)
+        say("    → " + TCPAssessment.explanation(for: connections, isTunnel: isTunnel))
 
         report.traffic = reportTraffic(on: route.interface, from: countersBefore, to: countersAfter, seconds: elapsed)
         say("    busiest programs, on all links together:")

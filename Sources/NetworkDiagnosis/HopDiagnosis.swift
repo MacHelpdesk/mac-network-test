@@ -37,6 +37,12 @@ public enum HopDiagnosis {
         return pathDegraded ? .upstreamProblem : .healthy
     }
 
+    /// nil when no place can be named: pings that were not read, or a tunnel (see `reading`).
+    public static func verdict(gateway: PingStats?, internet: PingStats?, isTunnel: Bool) -> HopVerdict? {
+        guard !isTunnel, let gateway, let internet else { return nil }
+        return locate(gateway: gateway, internet: internet)
+    }
+
     /// One-line reading of step 2. `locate` takes the gateway for the first hop; behind a tunnel it is the
     /// tunnel's far end, possibly farther away than the internet host, so no hop verdict is drawn there.
     public static func reading(
