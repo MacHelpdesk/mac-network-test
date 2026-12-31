@@ -13,12 +13,14 @@
 2. 是被限速，還是被塞住？
 3. 對要做的事（瀏覽、大檔下載、視訊、VPN）有什麼影響？
 
+這個工具屬於 [MacHelpdesk](https://github.com/MacHelpdesk/mac-helpdesk) 系列。
+
 ### 使用方式
 
 需要 macOS 14 以上與 Swift 6 工具鏈（Xcode 16 以上）。
 
 ```bash
-git clone https://github.com/PsychQuant/mac-network-test.git
+git clone https://github.com/MacHelpdesk/mac-network-test.git
 cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
@@ -107,7 +109,7 @@ TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失
 
 診斷輸出會透露位置：BSSID 在公開的 Wi-Fi 資料庫裡查得到接近確切的地點，SSID、路由器名稱、閘道 IP、ISP 路由也能拼出使用者在哪裡。工具的輸出預設會遮掉這些欄位，只有 `quick` 會在終端機印出目前網路的名稱；分享結果前請再看一次。
 
-這個 repo 是公開的，只放診斷方法與工具。量測結果預設寫在 `results/`，這個資料夾不進 git；要保存自己的量測紀錄，請放在另一個私人 repo 或只留在本機。
+這個 repo 是公開的，只放診斷方法與工具。工具只把結果印在畫面上，不寫檔；要保存自己的量測紀錄，請自己存到 `~/.config/mac-network-test/`，不要放進這個 repo。
 
 ---
 
@@ -119,12 +121,14 @@ When a hotel, venue, or co-working network feels slow, this method answers three
 2. Is the network throttled, or congested?
 3. What does that mean for browsing, large downloads, video calls, and VPN?
 
+This tool is part of the [MacHelpdesk](https://github.com/MacHelpdesk/mac-helpdesk) series.
+
 ### Usage
 
 Requires macOS 14 or later and a Swift 6 toolchain (Xcode 16 or later).
 
 ```bash
-git clone https://github.com/PsychQuant/mac-network-test.git
+git clone https://github.com/MacHelpdesk/mac-network-test.git
 cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
@@ -213,4 +217,4 @@ Untested:
 
 Diagnostic output reveals location: a BSSID can be looked up in public Wi-Fi databases to a near-exact position, and SSIDs, router names, gateway IPs, and ISP routes narrow it down further. The tool redacts these fields by default, except that `quick` prints the current network's name in the terminal; review results before sharing them.
 
-This repository is public and holds only the method and the tool. Results are written to `results/`, which git ignores; keep your own measurement records in a separate private repository, or only on your machine.
+This repository is public and holds only the method and the tool. The tool only prints its results and writes no files; to keep your own measurement records, save them yourself in `~/.config/mac-network-test/`, not in this repository.
