@@ -1,15 +1,15 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路，`quick` 先顯示目前 Wi-Fi 的名稱再快速檢查。
-> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, `scan` lists nearby Wi-Fi networks, and `quick` names the current Wi-Fi before a fast check.
+> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路，`quick` 先說量的是有線還是 Wi-Fi 再快速檢查，也能把兩者並排比較。
+> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, `scan` lists nearby Wi-Fi networks, and `quick` says whether it measures a wired link or Wi-Fi before a fast check, and can compare the two side by side.
 
 ---
 
 ## 中文
 
-在旅館、會場、共用空間連上網路，覺得「怪怪的慢」時，用這套方法回答三個問題：
+有線與 Wi-Fi 都能量。在旅館、會場、共用空間連上網路，覺得「怪怪的慢」時，用這套方法回答三個問題：
 
-1. 慢在哪一段：Wi-Fi、本地閘道，還是上游線路？
+1. 慢在哪一段：Wi-Fi 或網路線、本地閘道，還是上游線路？
 2. 是被限速，還是被塞住？
 3. 對要做的事（瀏覽、大檔下載、視訊、VPN）有什麼影響？
 
@@ -27,6 +27,7 @@ swift build -c release
 .build/release/mac-network-test throughput
 .build/release/mac-network-test scan
 .build/release/mac-network-test quick
+.build/release/mac-network-test quick --compare
 ```
 
 `check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
@@ -35,9 +36,15 @@ swift build -c release
 
 `scan` 幾秒鐘，不連上任何網路，列出附近每個 Wi-Fi 網路的訊號、雜訊、通道與頻段，由強到弱。它不讀、也不顯示網路名稱與 BSSID，不寫任何檔案（原因見〈比較網路〉）。
 
-`quick` 約半分鐘。先印目前 Wi-Fi 的名稱，再同時量閘道與外網的 ping（各 50 次）、對本機／閘道／外網的新 TCP 連線（各 20 次）、這台 Mac 的流量與用量最多的程式。量完再讀一次名稱，換了網路就提醒這次結果不能用，結束碼 1。加 `--speed` 會再單獨跑一次 `networkQuality -c -s`，總共約一分鐘，在快的網路上會用掉 1 GB 左右；計費網路會跳過。**它會在終端機印出網路名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
+`quick` 約半分鐘。先說量的是哪一個介面、哪一種：有線（附連線速率與雙工，例如 1000 Mbps 全雙工）、Wi-Fi（附名稱與訊號）、VPN 通道或其他。流量不走 Wi-Fi 時，連著的 Wi-Fi 另外列一行，註明不是這次量的。接著同時量閘道與外網的 ping（各 50 次）、對本機／閘道／外網的新 TCP 連線（各 20 次）、這個介面的流量與用量最多的程式。量完再確認一次介面、閘道與 Wi-Fi 名稱（量有線時不看名稱），換了網路就提醒這次結果不能用，結束碼 1。走 VPN 時，底下連著的有線或 Wi-Fi 有變動也算換了網路。
 
-TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失敗——連本機自己都失敗 → 這台 Mac 太忙或有過濾；閘道也失敗 → Wi-Fi 或本地網路；閘道正常 → 閘道的轉送或之後。路由器常有不回應的埠，所以閘道以回應最多的那個埠為準；測的埠全都不回應時，分不出是哪一段。
+- `--interface en0`：改量指定的介面。閘道、ping、TCP 與測速都綁在那個介面上。不指定時由 macOS 決定，以實際連到 `1.1.1.1` 的那條為準；VPN 接管這條路時量到的就是 VPN。指定實體介面會繞過 VPN。
+- `--compare`：連著的有線與 Wi-Fi 依序各量一次，最後並排列出（步驟 7），約一分鐘。結論同時看 ping 與 TCP，並說明兩邊的閘道是不是不同。兩邊是先後量的，只有一邊有問題時再跑一次，確認不是剛好那一刻。
+- `--speed`：每個介面再單獨跑一次 `networkQuality -c -s`，多約半分鐘，在快的網路上每次用掉 1 GB 左右；計費的連線、macOS 沒說是不是計費，或中途換了網路時會跳過。
+
+**它會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
+
+TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失敗——連本機自己都失敗 → 這台 Mac 太忙或有過濾；閘道也失敗 → 這條連線（Wi-Fi 或網路線）或本地網路；閘道正常 → 閘道的轉送或之後。路由器常有不回應的埠，所以閘道以回應最多的那個埠為準；測的埠全都不回應時，分不出是哪一段。
 
 ### 診斷步驟
 
@@ -49,7 +56,7 @@ TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失
 | 4. 連線數對照 | 1、4、8 條連線的每秒下載速度 | 每條連線卡在同一個值、隨連線數成倍增加、曲線是平的 → 每條連線限速；單條連線忽高忽低、慢慢爬升 → 被掉包拖慢；連線數增加總速度也不變、曲線平、波動很小 → 整台裝置或整條線路有固定上限（被限速，或線路容量就這麼小）。`throughput` 的判準（cv 是每秒速度的標準差除以平均，第 1 秒是暖身、不計）：8 條對 1 條不超過 1.3 倍、8 條的 cv 不超過 0.15 → 固定上限；至少 3 倍、單條的 cv 不超過 0.15 → 每條連線限速；至少 1.5 倍、單條的 cv 超過 0.3 → 被掉包拖慢；其餘 → 分不出來，多半是壅塞，換時段重量 |
 | 5. MTU | 不分段 ping，從 1472 bytes 往下找到第一個通的，再逐步縮小範圍到精確值 | 大封包無聲消失 → MTU 黑洞。TCP 通常不受影響，VPN 與視訊（UDP）會卡 |
 | 6. 本機背景流量 | 網路介面的流量計數 | 排除是這台 Mac 自己在同步或備份 |
-| 7. 有線對照 | 接上網路線，步驟 2–4 再跑一次 | 有線的掉包與延遲明顯改善 → 問題有一部分在 Wi-Fi 那一段；有線一樣慢 → 問題在閘道之後。先比對兩邊的閘道與上游路由：不同的話可能是兩條不同的線路，改善不一定來自避開了 Wi-Fi |
+| 7. 有線對照 | 接上網路線，跑 `quick --compare`；要測連線數就把步驟 2–4 再跑一次 | 有線的掉包與延遲明顯改善 → 問題有一部分在 Wi-Fi 那一段；有線一樣慢 → 問題在閘道之後。先比對兩邊的閘道與上游路由：不同的話可能是兩條不同的線路，改善不一定來自避開了 Wi-Fi |
 | 8. IPv6 | 所有介面有沒有 global IPv6 位址、連 IPv6 位址字面能不能完成握手、系統先解析出哪一種位址 | 沒有 IPv6 → 晚間 IPv4 壅塞時沒有替代路徑；有位址卻連不上 → 壞掉的 IPv6，系統先試 IPv4 時一般程式不受影響，先試 IPv6 時連線可能先卡住再退回 IPv4；連得上 → 多一條路徑可用 |
 
 ### 限速還是壅塞
@@ -78,13 +85,15 @@ TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失
 - `MeteredWiFi.current`：讀限定 Wi-Fi 的路徑判斷是不是計費網路（手機熱點、低數據模式）；讀不到就當成計費。
 - `NetworkRanking`：「最順」（掉包超過 2% 的排最後，其餘依 responsiveness）與「最快」（依下載速度）兩個排名，分開列。
 
-這個 repo 不比較多個網路、不切換 Wi-Fi，也不處理其他網路的名稱（`quick` 只讀目前連著的這一個），這些在 #7 的工具裡。
+這個 repo 不比較多個 Wi-Fi 網路（`quick --compare` 只量已經同時連著的有線與 Wi-Fi）、不切換 Wi-Fi，也不處理其他網路的名稱（`quick` 只讀目前連著的這一個），這些在 #7 的工具裡。
 
 已實測（macOS 27.3，2026-12-06／07）：
 
 - 網路名稱（CoreWLAN，也就是 `scan` 用的介面）：只有用 Developer ID 簽章、帶 `com.apple.security.personal-information.location` entitlement 的 `.app` 自己執行時，系統才會詢問並給出名稱。命令列執行檔（直接執行，或由已授權的 app 啟動）、沒有 entitlement 的 app，系統都不詢問、不登記，名稱一律讀不到。所以 `scan` 不顯示名稱。
 - 目前連著的網路名稱（macOS 27.4，2026-12-29）：沒有位置授權的命令列執行檔，從 `system_profiler SPAirPortDataType -json` 讀得到，`ipconfig getsummary` 讀到的則是遮掉的。`quick` 用前者。
 - `quick --speed`（macOS 27.4，一般 Wi-Fi）：55 秒跑完，前後名稱相同，結束碼 0。
+- `quick` 量有線、`--interface` 與 `--compare`（macOS 27.4，2026-12-31，USB 網路卡 1000 Mbps 全雙工與 Wi-Fi 同時連著）：分得出兩者，各用自己的閘道；同一條有線指定與不指定介面，結果相同。`--compare` 跑三次（兩次加 `--speed`），其中兩次有一邊短暫掉包 12–14%，之後重量就恢復，所以只有一邊有問題時要再跑一次。
+- `networkQuality` 有時不到一秒就以錯誤碼 1003 結束，緊接著重跑就正常（macOS 27.4，Wi-Fi，遇到兩次，原因沒有查出來）。`quick --speed` 會自動再試一次；重試的程式只有單元測試，之後實跑時沒有再遇到。
 - 計費網路：手機熱點、流量走 VPN 時，預設路徑回報不是計費，限定 Wi-Fi 的路徑回報是計費；一般 Wi-Fi 的 Wi-Fi 路徑回報不是計費。
 - `NetworkProbe` 量一個網路：在經 VPN 的手機熱點上量到 50 秒。
 - `scan`：列出附近網路、結束碼 0、沒有寫檔。
@@ -93,7 +102,7 @@ TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失
 
 - `MeteredWiFi.current` 本身在「手機熱點＋VPN」上回報計費（熱點那次是用同樣讀法的測試程式量的）。
 - `scan` 在沒有 Wi-Fi 介面的 Mac 上的錯誤訊息與結束碼。
-- `quick` 在這些情況的實跑：中途換網路、計費網路跳過測速、流量走 VPN 或有線、macOS 把名稱遮掉。前後名稱比對與遮掉的判斷只有單元測試。
+- `quick` 在這些情況的實跑：中途換網路、計費的連線跳過測速、流量走 VPN（包括只改部分路由的 VPN，與底下換線）、macOS 把名稱遮掉、有線不是 1000 Mbps 全雙工。前後比對、介面種類、速率與雙工的讀法、遮掉的判斷只有單元測試。
 - 授權過的 app 重新編譯後又被詢問一次，是簽章雜湊還是 app 路徑造成的。
 
 ### 隱私
@@ -126,6 +135,7 @@ swift build -c release
 .build/release/mac-network-test throughput
 .build/release/mac-network-test scan
 .build/release/mac-network-test quick
+.build/release/mac-network-test quick --compare
 ```
 
 `check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
@@ -134,9 +144,15 @@ swift build -c release
 
 `scan` takes a few seconds and joins nothing: it lists each nearby Wi-Fi network's signal, noise, channel and band, strongest first. It does not read or show network names or BSSIDs and writes no file (see Comparing networks for why).
 
-`quick` takes about half a minute. It prints the current Wi-Fi's name first, then measures side by side: pings to the gateway and the internet (50 each), new TCP connections to this Mac, the gateway and the internet (20 each), this Mac's traffic and the programs using most of it. It reads the name again at the end; if the network changed, it says not to use the results and exits 1. `--speed` adds one `networkQuality -c -s`, run alone, for about a minute in total; it can use around 1 GB on a fast network and is skipped on metered Wi-Fi. **It prints the network's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
+`quick` takes about half a minute. It first says which interface it measures and what kind it is: wired (with link speed and duplex, such as 1000 Mbps full duplex), Wi-Fi (with its name and signal), a VPN tunnel, or something else. When traffic does not use the Wi-Fi, a connected Wi-Fi gets a line of its own saying it is not what is measured. Then it measures side by side: pings to the gateway and the internet (50 each), new TCP connections to this Mac, the gateway and the internet (20 each), the traffic of that interface and the programs using most of it. At the end it checks the interface, the gateway and the Wi-Fi name again (no name for a wired link); if the network changed, it says not to use the results and exits 1. Through a VPN, a change among the wired and Wi-Fi links underneath counts too.
 
-How TCP is read: more than 2% of internet connections failing counts as trouble, and the first place that fails locates it. Connections inside this Mac fail: the Mac is overloaded or filtering. The gateway fails too: Wi-Fi or the local network. The gateway is fine: its forwarding, or past it. Routers often leave ports silent, so the gateway is judged by the port that answers most; if no tested port answers, the parts cannot be told apart.
+- `--interface en0` measures that interface instead. The gateway, pings, TCP connections and speed test are all bound to it. Without it macOS picks the way, and the link that really leads to `1.1.1.1` is the one reported, which is the VPN when it carries that traffic. Naming a physical interface goes around the VPN.
+- `--compare` measures each connected wired and Wi-Fi link in turn and prints them side by side (step 7), in about a minute. Its conclusion uses both pings and TCP connections and says when the two links have different gateways. They are measured one after the other, so when only one has trouble, run it again to see whether it was a passing moment.
+- `--speed` adds one `networkQuality -c -s` per link, run alone, for about half a minute more each; it can use around 1 GB per run on a fast network and is skipped on metered links, when macOS does not say, and when the network changed meanwhile.
+
+**It prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
+
+How TCP is read: more than 2% of internet connections failing counts as trouble, and the first place that fails locates it. Connections inside this Mac fail: the Mac is overloaded or filtering. The gateway fails too: this link (Wi-Fi or the cable) or the local network. The gateway is fine: its forwarding, or past it. Routers often leave ports silent, so the gateway is judged by the port that answers most; if no tested port answers, the parts cannot be told apart.
 
 ### Steps
 
@@ -148,7 +164,7 @@ How TCP is read: more than 2% of internet connections failing counts as trouble,
 | 4. Stream scaling | Per-second download rate with 1, 4, and 8 streams | Each stream pinned at the same rate, total scaling with stream count, flat curve → per-connection throttling; a single stream that ramps and collapses → loss-limited TCP; adding streams leaves the total unchanged, with a flat, steady curve → a fixed ceiling for the whole device or line (a configured cap, or the line's capacity). `throughput` uses these thresholds (cv is the per-second rate's standard deviation over its mean; the first second is warm-up and is dropped): 8 streams at most 1.3× one stream with an 8-stream cv of at most 0.15 → fixed ceiling; at least 3× with a single-stream cv of at most 0.15 → per-connection cap; at least 1.5× with a single-stream cv above 0.3 → loss-limited; anything else → no clear shape, usually congestion, so measure again at another hour |
 | 5. MTU | Don't-fragment pings from 1472 bytes down to the first that passes, then narrowed to the exact size | Large packets silently dropped → MTU black hole. TCP usually survives; VPN and video (UDP) stall |
 | 6. Local background traffic | Interface byte counters | Rules out this Mac syncing or backing up |
-| 7. Wired comparison | Plug in Ethernet and rerun steps 2–4 | Loss and latency clearly improve on wired → part of the problem is the Wi-Fi hop; wired is just as slow → the problem is past the gateway. Compare the gateway and upstream route first: if they differ, the two may be separate lines, and the improvement need not come from leaving Wi-Fi |
+| 7. Wired comparison | Plug in Ethernet and run `quick --compare`; to test connection counts, rerun steps 2–4 | Loss and latency clearly improve on wired → part of the problem is the Wi-Fi hop; wired is just as slow → the problem is past the gateway. Compare the gateway and upstream route first: if they differ, the two may be separate lines, and the improvement need not come from leaving Wi-Fi |
 | 8. IPv6 | Whether any interface has a global IPv6 address, whether a handshake to a literal IPv6 address completes, and which address family the system resolves first | No IPv6 → no alternative path when IPv4 is congested in the evening; an address that does not connect → broken IPv6: harmless to ordinary apps when the system tries IPv4 first, but connections may stall before falling back when it tries IPv6 first; connects → a second path is available |
 
 ### Throttled or congested
@@ -177,13 +193,15 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - `MeteredWiFi.current` reads the Wi-Fi-restricted path to tell whether the network is metered (phone hotspot, Low Data Mode); if it cannot be read, it counts as metered.
 - `NetworkRanking` gives two separate rankings: smoothest (networks losing more than 2% of pings last, the rest by responsiveness) and fastest (by download rate).
 
-This repository does not compare several networks, switch Wi-Fi, or handle the names of other networks (`quick` reads only the current one); the tool from #7 does.
+This repository does not compare several Wi-Fi networks (`quick --compare` only measures a wired link and Wi-Fi that are already connected together), switch Wi-Fi, or handle the names of other networks (`quick` reads only the current one); the tool from #7 does.
 
 Tested (macOS 27.3, 2026-12-06/07):
 
 - Network names through CoreWLAN, which `scan` uses: macOS asks for and grants them only to a `.app` signed with Developer ID and the `com.apple.security.personal-information.location` entitlement, running as its own process. A command-line executable (run directly, or launched by an authorized app) and an app without the entitlement are neither asked about nor listed, and never see names. So `scan` shows no names.
 - The current network's name (macOS 27.4, 2026-12-29): a command-line executable without Location Services reads it from `system_profiler SPAirPortDataType -json`, while `ipconfig getsummary` returns it redacted. `quick` uses the former.
 - `quick --speed` (macOS 27.4, ordinary Wi-Fi): finished in 55 seconds with the same name at both ends, exit 0.
+- `quick` on a wired link, `--interface` and `--compare` (macOS 27.4, 2026-12-31, a USB adapter at 1000 Mbps full duplex and Wi-Fi connected together): it tells them apart and uses each link's own gateway; the wired link measured the same with and without `--interface`. In two of three `--compare` runs (two with `--speed`) one of the links briefly lost 12–14% of pings and was clean when measured again, which is why a one-sided result should be run again.
+- `networkQuality` sometimes ends in under a second with error code 1003 and works when run again at once (macOS 27.4, Wi-Fi, seen twice; the cause is unknown). `quick --speed` tries once more by itself; that retry has unit tests only, since the error did not come back in later runs.
 - Metered networks: on a phone hotspot with a VPN carrying the traffic, the default path reports not metered and the Wi-Fi-restricted path reports metered; on an ordinary Wi-Fi network the Wi-Fi path reports not metered.
 - `NetworkProbe` took 50 seconds for one network, measured on a phone hotspot behind a VPN.
 - `scan` lists nearby networks, exits 0 and writes no file.
@@ -192,7 +210,7 @@ Untested:
 
 - `MeteredWiFi.current` itself reporting metered on a phone hotspot behind a VPN (that reading was taken by a test program using the same path).
 - `scan`'s message and exit status on a Mac without a Wi-Fi interface.
-- `quick` run for real when the network changes midway, when metered Wi-Fi skips the speed test, when traffic goes through a VPN or a wired link, and when macOS withholds the name. Comparing names and recognising a withheld one have unit tests only.
+- `quick` run for real when the network changes midway, when a metered link skips the speed test, when traffic goes through a VPN (including one that changes only some routes, and a link changing under it), when macOS withholds the name, and on a wired link that is not 1000 Mbps full duplex. Noticing a change, telling kinds of link apart, reading speed and duplex, and recognising a withheld name have unit tests only.
 - Whether an authorized app is asked again after a rebuild because of its code hash or its path.
 
 ### Privacy

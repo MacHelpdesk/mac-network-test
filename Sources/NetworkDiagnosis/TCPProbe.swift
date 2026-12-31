@@ -10,10 +10,20 @@ public enum TCPOutcome: Equatable, Sendable {
 }
 
 public enum TCPProbe {
+    static func parameters(interface: NWInterface?) -> NWParameters {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterface = interface
+        return parameters
+    }
+
     /// Opens one TCP connection and closes it. The timeout covers name resolution too.
-    public static func connect(host: String, port: UInt16, timeout: Double) async -> TCPOutcome {
+    /// With `interface` the connection uses that interface only.
+    public static func connect(
+        host: String, port: UInt16, timeout: Double, interface: NWInterface? = nil
+    ) async -> TCPOutcome {
         guard let port = NWEndpoint.Port(rawValue: port) else { return .failed }
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: .tcp)
+        let connection = NWConnection(
+            host: NWEndpoint.Host(host), port: port, using: parameters(interface: interface))
         let queue = DispatchQueue(label: "TCPProbe")
         let clock = ContinuousClock()
         let start = clock.now
@@ -41,13 +51,13 @@ public enum TCPProbe {
     /// Starts one attempt every `interval` seconds without waiting for earlier ones, so attempts that
     /// get no answer cost one timeout in total, not one each.
     public static func repeated(
-        host: String, port: UInt16, count: Int, interval: Double, timeout: Double
+        host: String, port: UInt16, count: Int, interval: Double, timeout: Double, interface: NWInterface? = nil
     ) async -> [TCPOutcome] {
         await withTaskGroup(of: TCPOutcome.self) { group in
             for attempt in 0..<count {
                 group.addTask {
                     try? await Task.sleep(for: .seconds(Double(attempt) * interval))
-                    return await connect(host: host, port: port, timeout: timeout)
+                    return await connect(host: host, port: port, timeout: timeout, interface: interface)
                 }
             }
             return await group.reduce(into: []) { $0.append($1) }
