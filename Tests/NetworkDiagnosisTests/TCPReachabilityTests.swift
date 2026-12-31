@@ -53,7 +53,7 @@ struct TCPReachabilityTests {
     }
 
     @Test func `Every verdict has its own explanation`() {
-        #expect(Set(TCPVerdict.allCases.map(TCPAssessment.explanation)).count == TCPVerdict.allCases.count)
+        #expect(Set(TCPVerdict.allCases.map { TCPAssessment.explanation(for: $0) }).count == TCPVerdict.allCases.count)
     }
 
     @Test func `Connects to a local listener`() async throws {

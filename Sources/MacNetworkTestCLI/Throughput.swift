@@ -22,7 +22,7 @@ struct Throughput: ParsableCommand {
         let onWiFi = readWiFiLink()?.interfaceName == route.interface
 
         print("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
-        let busy = reportOwnTraffic(interface: route.interface)
+        let busy = reportOwnTraffic(interface: route.interface)?.busy ?? false
         try reportDuplex(onWiFi: onWiFi)
         try reportStreams(interface: route.interface, busy: busy)
     }

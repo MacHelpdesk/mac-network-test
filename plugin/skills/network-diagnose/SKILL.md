@@ -30,7 +30,7 @@ description: Mac 的網路很慢或不穩時，量出問題在哪一段：這條
 1. `network-test quick --json`
 2. `network-test quick --compare --json`，而且先跑過的 `quick --json` 裡 `kind` 不是 `tunnel`
 3. `network-test quick --interface <介面> --json`，介面是上一次結果裡列出的有線或 Wi-Fi，`kind` 同樣不是 `tunnel`
-4. `network-test check`
+4. `network-test check --json`
 5. `network-test scan`
 
 **先問**，只有這三種。使用者已經開口要求的那一種（例如「測網速」），就是同意，不必再問：
@@ -65,7 +65,7 @@ description: Mac 的網路很慢或不穩時，量出問題在哪一段：這條
 
 ### 3. 看問題在哪一段
 
-每條連線的 `trouble` 已經把 ping 與 TCP 連線合起來判斷過。說「在哪一段」時以它為準，不要自己另外推論。它看的是掉包、延遲，以及新連線有沒有通，所以沒有掉包也可能有問題；說明時指出是哪一種：
+每條連線的 `trouble` 已經把 ping 與 TCP 連線合起來判斷過。說「在哪一段」時以它為準，不要自己另外推論。它看的是掉包、延遲，以及新連線有沒有通，所以沒有掉包也可能有問題；說明時指出是哪一種。由上往下看，第一個符合的就是：
 
 | `trouble` | 意思 | 告訴使用者可以做什麼 |
 |---|---|---|
@@ -74,9 +74,16 @@ description: Mac 的網路很慢或不穩時，量出問題在哪一段：這條
 | `pastGateway` | 問題從閘道之後開始 | 這台 Mac 改不了。可以改用手機熱點，或告訴管網路的人 |
 | `unplaced` | 有問題，但分不出在哪一段 | 照實說分不出來；有另一條連線時用 `--compare` 再看 |
 | 沒有這一欄，`connectionVerdict` 是 `thisMac` | 連自己都連不上 | 這台 Mac 太忙，或有程式在過濾連線 |
-| 沒有這一欄，也沒有 `gatewayPing` | 這條連線沒有閘道，常見於 VPN | 只說外網的掉包與新連線有沒有通，並說明分不出在哪一段 |
+| 沒有這一欄，而且 `kind` 是 `tunnel` 或沒有 `gatewayPing` | 走 VPN，或這條連線沒有閘道 | 只說外網的掉包、延遲與新連線有沒有通，並說明分不出在哪一段。都正常就看第 4 步；兩次都有問題，回報前先跑 `network-test check --json`，`wiFiSignal.strong` 是 `false` 就說「VPN 如果走這個 Wi-Fi，訊號太弱可能是原因」 |
+| 沒有這一欄，其他情況 | 有一項沒讀到 | 再跑一次；還是這樣，就照實說判斷不了 |
 
-⚠️ **`trouble` 不是 `none` 時，先用同一個指令再跑一次才下結論。** 短暫的不穩很常見：實測三次對照裡有兩次，其中一邊掉了 12–14%，馬上重量就正常。兩次都有問題，才說「這條連線有問題」；只有一次，就說「剛才短暫不穩，現在正常」，再接著看第 4 步。
+`internetPing.received` 是 0 時，外網一個 ping 都沒有回，先看 `connectionVerdict`：
+
+- 是 `healthy`：連線都通，所以是這個網路或 VPN 不讓人 ping（旅館、公司、要登入的 Wi-Fi 常見）。不要說成「掉包 100%」，改說「這個網路不讓人 ping，所以只看連線有沒有通」；其他都正常就算正常。
+- 不是 `healthy`，而且外網的連線一次都沒成功（`connections` 裡 1.1.1.1、8.8.8.8、www.apple.com 的 `answered` 都是 0）：網路不通。照上表說在哪一段，不要說成「不讓人 ping」。
+- 不是 `healthy`，但有一部分連線成功：照上表說在哪一段，數字用連線的成功率；ping 可能只是被擋掉，不要拿它當掉包率。
+
+⚠️ **`trouble` 不是 `none` 時，先用同一個指令再跑一次才下結論。** 走 VPN 時沒有 `trouble`，外網掉包超過 2%（完全不回的不算）、`internetPing` 的平均比最短多 20 ms 以上，或 `connectionVerdict` 不是 `healthy`，都算有問題，也一樣先再跑一次。短暫的不穩很常見：實測三次對照裡有兩次，其中一邊掉了 12–14%，馬上重量就正常。兩次都有問題，才說「這條連線有問題」；只有一次，就說「剛才短暫不穩，現在正常」，再接著看第 4 步。
 
 有問題的那一次如果 `traffic.busy` 是 `true`，這台 Mac 自己正在大量傳東西，量到的延遲可能是它造成的。說出 `programs` 最前面的程式，不要替使用者結束它。
 
@@ -86,7 +93,7 @@ description: Mac 的網路很慢或不穩時，量出問題在哪一段：這條
 
 1. `traffic.busy` 是 `true`：說出 `programs` 最前面的程式。`traffic` 只算這條連線，`programs` 是所有連線合計，兩個數字不會一樣。
 2. 上網走 Wi-Fi 而且 `wiFiSignal.strong` 是 `false`：訊號太弱或干擾太大。
-3. 跑 `network-test check`，只看標著 `[5]`（MTU）與 `[8]`（IPv6）的兩段，照它自己寫的判讀說明。沒有 IPv6 很常見，不算問題，不必提。
+3. 跑 `network-test check --json`（約一分鐘），只看這幾項：`mtu.verdict` 是 `blackHole`，大的封包過不去，一般網頁多半沒事，VPN 與視訊可能卡住；`ipv6.status` 是 `broken` 而且 `ipv6.resolver` 是 `ipv6First`，每次連線可能先等 IPv6 失敗才改走 IPv4。`ipv6.status` 是 `none` 很常見，不算問題，不必提。`kind` 是 `tunnel` 時沒有 `mtu`；改看 `wiFiSignal.strong`，是 `false` 就說「VPN 如果走這個 Wi-Fi，訊號太弱可能是原因」。
 4. 還是找不到：問使用者要不要測網速。
 
 `kind` 是 `tunnel` 時，先說明「量到的是走 VPN 的路」。

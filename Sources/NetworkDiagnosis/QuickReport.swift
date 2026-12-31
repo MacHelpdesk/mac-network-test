@@ -30,12 +30,7 @@ public struct QuickReport: Encodable, Sendable {
         usable = complete && !links.isEmpty && !links.contains { $0.sameNetworkAtEnd?.value == .changed }
     }
 
-    public func json() throws -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
-        return String(decoding: try encoder.encode(self), as: UTF8.self)
-    }
+    public func json() throws -> String { try reportJSON(self) }
 
     public struct Link: Encodable, Sendable {
         public let interface: String
@@ -51,6 +46,7 @@ public struct QuickReport: Encodable, Sendable {
         /// The programs that moved most data meanwhile, on all links together.
         public var programs: [Program] = []
         public var speed = Speed(.notAsked)
+        /// Left out over a tunnel, where the gateway is not the local router.
         public var pingVerdict: Code<HopVerdict>?
         public var connectionVerdict: Code<TCPVerdict>?
         /// Where trouble starts, from pings and connections together. Left out when it could not be judged.
@@ -188,4 +184,12 @@ public struct QuickReport: Encodable, Sendable {
     }
 }
 
-private func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }
+/// The form of every report this tool prints for other programs.
+func reportJSON(_ report: some Encodable) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+    encoder.dateEncodingStrategy = .iso8601
+    return String(decoding: try encoder.encode(report), as: UTF8.self)
+}
+
+func rounded(_ value: Double) -> Double { (value * 100).rounded() / 100 }

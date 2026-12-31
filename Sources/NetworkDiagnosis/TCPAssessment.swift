@@ -32,19 +32,20 @@ public enum TCPAssessment {
     public static let failureThresholdPercent = HopDiagnosis.lossThresholdPercent
 
     /// Locates where new connections start to fail. Routers often leave ports silent, so the gateway is
-    /// judged by its best port; one that answers on no port gives no evidence about the first hop.
+    /// judged by its best port; one that answers on no port gives no evidence about the first hop. The gateway
+    /// of a tunnel is its far end, so it gives none either.
     public static func verdict(
-        loopback: TCPSummary, gatewayPorts: [TCPSummary], internet: [TCPSummary]
+        loopback: TCPSummary, gatewayPorts: [TCPSummary], internet: [TCPSummary], isTunnel: Bool = false
     ) -> TCPVerdict {
         guard fails(internet) else { return .healthy }
         if fails([loopback]) { return .thisMac }
-        guard let gateway = gatewayPorts.max(by: { $0.answered < $1.answered }), gateway.answered > 0 else {
+        guard !isTunnel, let gateway = gatewayPorts.max(by: { $0.answered < $1.answered }), gateway.answered > 0 else {
             return .gatewayUnmeasurable
         }
         return fails([gateway]) ? .localLink : .pastGateway
     }
 
-    public static func explanation(for verdict: TCPVerdict) -> String {
+    public static func explanation(for verdict: TCPVerdict, isTunnel: Bool = false) -> String {
         switch verdict {
         case .healthy:
             "new connections get through"
@@ -54,6 +55,9 @@ public enum TCPAssessment {
             "connections already fail at the gateway: the trouble is on the local link or network"
         case .pastGateway:
             "the gateway answers but internet connections fail: the trouble is in the gateway's forwarding or past it"
+        case .gatewayUnmeasurable where isTunnel:
+            "internet connections fail; through a tunnel (usually a VPN) the local link, the tunnel and "
+                + "what is past it cannot be told apart"
         case .gatewayUnmeasurable:
             "internet connections fail and the gateway answers on no tested port: "
                 + "the local link, the gateway and the upstream line cannot be told apart"
