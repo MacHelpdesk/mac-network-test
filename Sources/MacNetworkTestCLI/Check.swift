@@ -58,7 +58,7 @@ struct Check: ParsableCommand {
     }
 
     private func reportWiFi(_ wifi: WiFiLink, inUse: Bool) {
-        say("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not the default route)")")
+        say("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not the way measured here)")")
         say("    \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm (SNR \(wifi.rssiDBm - wifi.noiseDBm) dB), "
             + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
         say("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")

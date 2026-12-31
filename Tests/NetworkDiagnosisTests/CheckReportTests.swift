@@ -63,11 +63,13 @@ struct TunnelTests {
         #expect(HopDiagnosis.verdict(gateway: lossy, internet: lossy, isTunnel: true) == nil)
         #expect(HopDiagnosis.verdict(gateway: nil, internet: lossy, isTunnel: false) == nil)
 
-        // Many VPN routes have no gateway at all.
+        // spectra-scenario: network-in-use / No place is named over a tunnel / no gateway
         for gateway in [lossy, nil] {
             #expect(HopDiagnosis.reading(gateway: gateway, internet: lossy, isTunnel: true, onWiFi: false)?
                 .contains("cannot tell local trouble from upstream") == true)
         }
+        #expect(HopDiagnosis.reading(gateway: nil, internet: lossy, isTunnel: true, onWiFi: false)?
+            .contains("gateway") == false)
         #expect(HopDiagnosis.reading(gateway: nil, internet: lossy, isTunnel: false, onWiFi: false) == nil)
 
         let failing = TCPSummary([.timedOut, .timedOut]), fine = TCPSummary([.connected(ms: 1), .connected(ms: 1)])

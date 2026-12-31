@@ -64,12 +64,20 @@ struct LinkComparisonTests {
             .contains("neither link has trouble") == true)
     }
 
+    // spectra-scenario: network-in-use / Blocked pings are not called good pings / one link blocks pings
     @Test func `Blocked pings are not called good pings`() {
         let one = LinkComparison.conclusion([column(.wired, .internetUnmeasurable), column(.wiFi, .healthy)])
-        #expect(one?.contains("no pings came back on the wired link") == true)
+        #expect(one?.contains("no internet pings came back on the wired link") == true)
         #expect(one?.contains("neither link has trouble") == false)
         let both = LinkComparison.conclusion([column(.wired, .internetUnmeasurable), column(.wiFi, .internetUnmeasurable)])
-        #expect(both?.contains("no pings came back on either") == true)
+        #expect(both?.contains("no internet pings came back on either") == true)
+        let other = LinkComparison.conclusion([column(.wired, .upstreamProblem), column(.wiFi, .internetUnmeasurable)])
+        #expect(other?.contains("only the wired link has trouble") == true)
+        #expect(other?.contains("No internet pings came back on the Wi-Fi") == true)
+        let mirrored = LinkComparison.conclusion([column(.wired, .internetUnmeasurable), column(.wiFi, .localCongestion)])
+        #expect(mirrored?.contains("No internet pings came back on the wired link") == true)
+        #expect(LinkComparison.conclusion([column(.wired, .healthy), column(.wiFi, .localCongestion)])?
+            .contains("No internet pings") == false)
     }
 
     @Test func `No conclusion without one cable and one Wi-Fi that were both read`() {
