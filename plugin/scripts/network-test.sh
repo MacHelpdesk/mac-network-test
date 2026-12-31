@@ -52,8 +52,10 @@ install_release() { # version directory
     [ -f "$WORK/$1/mac-network-test" ] && [ ! -L "$WORK/$1/mac-network-test" ] ||
         fail "下載的檔案內容不符，已刪除。"
     chmod 755 "$WORK/$1/mac-network-test"
-    signed "$WORK/$1/mac-network-test" && notarized "$WORK/$1/mac-network-test" ||
-        fail "下載的程式沒有通過簽章或公證檢查，已刪除。"
+    signed "$WORK/$1/mac-network-test" || fail "下載的程式沒有通過簽章檢查，已刪除。"
+    # For some minutes after a release is notarized, the answer of Apple can still be no (#33).
+    notarized "$WORK/$1/mac-network-test" ||
+        fail "下載的程式沒有通過公證檢查，沒有執行，已刪除。版本剛發布時，Apple 的公證紀錄可能還查不到。請確認網路，過幾分鐘再試一次。"
     [ "$("$WORK/$1/mac-network-test" version 2>/dev/null)" = "mac-network-test $1" ] ||
         fail "下載的程式不是 $1 版，已刪除。"
     # Another session may have finished first. Its copy passed the same checks. A directory without the program

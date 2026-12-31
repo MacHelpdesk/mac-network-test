@@ -75,6 +75,18 @@ for part in signed notarized; do
         "$(kept)/$(find "$T/person/.local/libexec/mac-network-test" -mindepth 1 | wc -l | tr -d ' ')"
 done
 
+# spectra-scenario: network-plugin / Nothing unchecked is run / a program notarized minutes ago
+fresh
+launch 'notarized() { return 1; }' quick >/dev/null
+message="$(cat "$T/err")"
+check "not notarized yet: the message says to try again later" yes \
+    "$(echo "$message" | grep -q '公證.*幾分鐘' && echo yes || echo "$message")"
+fresh
+launch 'signed() { return 1; }' quick >/dev/null
+message="$(cat "$T/err")"
+check "a wrong signature: the message does not say to try again" no \
+    "$(echo "$message" | grep '簽章' | grep -qv '幾分鐘' && echo no || echo "$message")"
+
 # The checks themselves, not their replacements: an unsigned program, and one that Apple signed.
 printf 'int main(void) { return 0; }\n' >"$T/unsigned.c"
 cc -o "$T/unsigned" "$T/unsigned.c"
