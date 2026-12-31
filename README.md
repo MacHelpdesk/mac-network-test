@@ -42,7 +42,11 @@ swift build -c release
 - `--compare`：連著的有線與 Wi-Fi 依序各量一次，最後並排列出（步驟 7），約一分鐘。結論同時看 ping 與 TCP，並說明兩邊的閘道是不是不同。兩邊是先後量的，只有一邊有問題時再跑一次，確認不是剛好那一刻。
 - `--speed`：每個介面再單獨跑一次 `networkQuality -c -s`，多約半分鐘，在快的網路上每次用掉 1 GB 左右；計費的連線、macOS 沒說是不是計費，或中途換了網路時會跳過。
 
-**它會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
+- `--json`：改印一份 JSON 給別的程式讀，可以和上面的選項一起用。不含網路名稱、閘道位址與本機位址；含用量最多的程式名稱。
+
+JSON 的主要欄位：`usable` 是 `false` 時（例如中途換了網路，結束碼 1）不要採用；`links` 每條連線一筆，`kind` 是 `wired`、`wiFi`、`tunnel`、`other`；`trouble` 是 `none`、`onLink`（閘道之前）、`pastGateway`（閘道之後）、`unplaced`（分不清在哪），判斷不了時沒有這一欄；`speed.status` 是 `notAsked`、`measured`、`skipped`、`failed`。沒有量到的值不會出現，不會寫成 0。刪除或改名欄位時，`schema` 的數字會變。
+
+**文字輸出會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
 
 TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失敗——連本機自己都失敗 → 這台 Mac 太忙或有過濾；閘道也失敗 → 這條連線（Wi-Fi 或網路線）或本地網路；閘道正常 → 閘道的轉送或之後。路由器常有不回應的埠，所以閘道以回應最多的那個埠為準；測的埠全都不回應時，分不出是哪一段。
 
@@ -150,7 +154,11 @@ swift build -c release
 - `--compare` measures each connected wired and Wi-Fi link in turn and prints them side by side (step 7), in about a minute. Its conclusion uses both pings and TCP connections and says when the two links have different gateways. They are measured one after the other, so when only one has trouble, run it again to see whether it was a passing moment.
 - `--speed` adds one `networkQuality -c -s` per link, run alone, for about half a minute more each; it can use around 1 GB per run on a fast network and is skipped on metered links, when macOS does not say, and when the network changed meanwhile.
 
-**It prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
+- `--json` prints one JSON document for other programs instead; it combines with the options above. It holds no network name, no gateway address and no address of this Mac, but it does hold the names of the programs using most traffic.
+
+Main fields of the JSON: do not use the results when `usable` is `false` (for example when the network changed; exit 1). `links` has one entry per link; `kind` is `wired`, `wiFi`, `tunnel` or `other`. `trouble` is `none`, `onLink` (before the gateway), `pastGateway` or `unplaced` (cannot be placed), and is absent when it could not be judged. `speed.status` is `notAsked`, `measured`, `skipped` or `failed`. A value that was not measured is absent, never 0. The number in `schema` changes when a field is removed or renamed.
+
+**The text output prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
 
 How TCP is read: more than 2% of internet connections failing counts as trouble, and the first place that fails locates it. Connections inside this Mac fail: the Mac is overloaded or filtering. The gateway fails too: this link (Wi-Fi or the cable) or the local network. The gateway is fine: its forwarding, or past it. Routers often leave ports silent, so the gateway is judged by the port that answers most; if no tested port answers, the parts cannot be told apart.
 
