@@ -20,6 +20,9 @@ struct Quick: AsyncParsableCommand {
     @Flag(help: "Measure every connected wired and Wi-Fi link, one after the other, and show them side by side.")
     var compare = false
 
+    @Flag(help: "Print one JSON document instead of text. It holds no Wi-Fi name and no address.")
+    var json = false
+
     static let window = 10
     static let attempts = 20
 
@@ -30,27 +33,45 @@ struct Quick: AsyncParsableCommand {
     }
 
     func run() async throws {
-        print("mac-network-test \(Version.current) — quick")
+        say("mac-network-test \(Version.current) — quick")
+        let startedAt = Date()
         let hardware = readLinkHardware()
-        guard compare else {
-            _ = try await measure(try readLink(interface, hardware: hardware), hardware: hardware)
-            return
+        var reports: [QuickReport.Link] = []
+        var conclusion: String?
+        if compare {
+            let connected = try connectedLinks(hardware).map(\.interface)
+            guard connected.count > 1 else {
+                throw CheckError(description: "nothing to compare: "
+                    + (connected.first.map { "only \($0) is connected" } ?? "no wired or Wi-Fi link is connected"))
+            }
+            say("Comparing \(connected.joined(separator: ", ")), one after the other.")
+            var links: [LinkComparison.Link] = []
+            for name in connected {
+                say("\n──────── \(name)")
+                let measured = try await measure(try readLink(name, hardware: hardware), hardware: hardware)
+                links.append(measured.comparison)
+                reports.append(measured.report)
+                if measured.report.sameNetworkAtEnd?.value == .changed { break }
+            }
+            if links.count == connected.count, !reports.contains(where: { $0.sameNetworkAtEnd?.value == .changed }) {
+                conclusion = LinkComparison.conclusion(links)
+                say("\n──────── side by side")
+                let rows = speed ? Self.rows : Array(Self.rows.prefix(3))
+                for line in LinkComparison.table(rows: rows, links: links) { say("    " + line) }
+                if let conclusion { say("    → " + conclusion) }
+            }
+        } else {
+            reports.append(try await measure(try readLink(interface, hardware: hardware), hardware: hardware).report)
         }
-        let connected = try connectedLinks(hardware).map(\.interface)
-        guard connected.count > 1 else {
-            throw CheckError(description: "nothing to compare: "
-                + (connected.first.map { "only \($0) is connected" } ?? "no wired or Wi-Fi link is connected"))
-        }
-        print("Comparing \(connected.joined(separator: ", ")), one after the other.")
-        var links: [LinkComparison.Link] = []
-        for name in connected {
-            print("\n──────── \(name)")
-            links.append(try await measure(try readLink(name, hardware: hardware), hardware: hardware))
-        }
-        print("\n──────── side by side")
-        let rows = speed ? Self.rows : Array(Self.rows.prefix(3))
-        for line in LinkComparison.table(rows: rows, links: links) { print("    " + line) }
-        if let conclusion = LinkComparison.conclusion(links) { print("    → " + conclusion) }
+        let report = QuickReport(
+            version: Version.current, startedAt: startedAt, links: reports, conclusion: conclusion)
+        if json { print(try report.json()) }
+        if !report.usable { throw ExitCode.failure }
+    }
+
+    /// Prints for a person. With --json the document is all that goes to standard output.
+    private func say(_ line: String) {
+        if !json { print(line) }
     }
 
     /// Wired and Wi-Fi interfaces that have a default route of their own.
@@ -133,23 +154,23 @@ struct Quick: AsyncParsableCommand {
         let name = link.identity.wiFiName.map(describe) ?? "no Wi-Fi"
         switch link.identity.kind {
         case .wiFi:
-            print("\nNetwork: \(name) — Wi-Fi (\(interface)), \(metered)")
+            say("\nNetwork: \(name) — Wi-Fi (\(interface)), \(metered)")
             if let wifi = readWiFiLink() {
-                print("Signal \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm, link rate \(Int(wifi.transmitRateMbps)) Mbps, "
+                say("Signal \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm, link rate \(Int(wifi.transmitRateMbps)) Mbps, "
                     + "\(wifi.phyMode), \(wifi.band)")
             }
         case .wired:
             let speed = link.hardware?.wiredSpeed ?? "link speed not read"
-            print("\nNetwork: wired (\(interface)), \(speed), \(metered)")
-            if let adapter = link.hardware?.displayName { print("Adapter: \(TerminalText.visible(adapter))") }
+            say("\nNetwork: wired (\(interface)), \(speed), \(metered)")
+            if let adapter = link.hardware?.displayName { say("Adapter: \(TerminalText.visible(adapter))") }
         case .tunnel:
-            print("\nNetwork: a tunnel, usually a VPN (\(interface)), \(metered)")
-            print("These figures describe the way through the tunnel, not the link under it.")
+            say("\nNetwork: a tunnel, usually a VPN (\(interface)), \(metered)")
+            say("These figures describe the way through the tunnel, not the link under it.")
         case .other:
-            print("\nNetwork: \(interface), neither Wi-Fi nor wired, \(metered)")
+            say("\nNetwork: \(interface), neither Wi-Fi nor wired, \(metered)")
         }
         if !link.onWiFi, let wifi = readWiFiLink() {
-            print("Also connected, not what is measured here: Wi-Fi \(name) (\(wifi.interfaceName))")
+            say("Also connected, not what is measured here: Wi-Fi \(name) (\(wifi.interfaceName))")
         }
     }
 
@@ -157,16 +178,25 @@ struct Quick: AsyncParsableCommand {
         "ping gateway", "ping internet", "TCP internet", "download", "upload", "responsiveness", "idle latency",
     ]
 
-    private func measure(_ link: Link, hardware: [LinkHardware]) async throws -> LinkComparison.Link {
+    private func measure(_ link: Link, hardware: [LinkHardware]) async throws
+        -> (comparison: LinkComparison.Link, report: QuickReport.Link) {
         announce(link)
-        let path = try await measurePath(link)
-        let quality = speed ? try measureSpeed(link, hardware: hardware) : nil
-        try confirmSameNetwork(
+        var report = QuickReport.Link(
+            interface: link.route.interface, kind: link.identity.kind, metered: link.metered)
+        report.wiredSpeed = link.hardware?.wiredSpeed
+        if link.onWiFi, let wifi = readWiFiLink() {
+            report.wiFiSignal = .init(
+                rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, linkRateMbps: Int(wifi.transmitRateMbps),
+                phyMode: wifi.phyMode, band: wifi.band)
+        }
+        let path = try await measurePath(link, into: &report)
+        let quality = speed ? try measureSpeed(link, hardware: hardware, into: &report) : nil
+        report.sameNetworkAtEnd = .init(confirmSameNetwork(
             before: link.identity,
             after: try readIdentity(
-                link.bound?.name, hardware: hardware, withName: NetworkIdentity.dependsOnWiFi(link.identity.kind)))
+                link.bound?.name, hardware: hardware, withName: NetworkIdentity.dependsOnWiFi(link.identity.kind))))
         let rpm = { (value: Double?) in value.map { String(Int($0)) } ?? "n/a" }
-        return LinkComparison.Link(
+        let comparison = LinkComparison.Link(
             title: "\(link.onWiFi ? "Wi-Fi" : "wired") \(link.route.interface)",
             kind: link.identity.kind, gateway: link.route.gateway, trouble: path.trouble,
             cells: path.cells + [
@@ -175,9 +205,12 @@ struct Quick: AsyncParsableCommand {
                 quality.map { "\(rpm($0.downResponsivenessRPM)) / \(rpm($0.upResponsivenessRPM)) RPM" },
                 quality?.idleLatencyMs.map { format($0) + " ms" },
             ])
+        return (comparison, report)
     }
 
-    private func measurePath(_ link: Link) async throws -> (trouble: LinkComparison.Trouble?, cells: [String?]) {
+    private func measurePath(
+        _ link: Link, into report: inout QuickReport.Link
+    ) async throws -> (trouble: LinkComparison.Trouble?, cells: [String?]) {
         let route = link.route
         let listener = try await LoopbackListener.start()
         defer { listener.stop() }
@@ -203,84 +236,117 @@ struct Quick: AsyncParsableCommand {
         let elapsed = seconds(clock.now - start)
         let countersAfter = readByteCounters(interface: route.interface)
 
-        print("\nPing (\(Check.pingCount) each)")
+        say("\nPing (\(Check.pingCount) each)")
         if route.gateway == nil {
-            print("    gateway   none: this link has no gateway address")
+            say("    gateway   none: this link has no gateway address")
         } else {
-            print(pingLine("gateway ", pings.gateway))
+            say(pingLine("gateway ", pings.gateway))
         }
-        print(pingLine("internet", pings.internet))
+        say(pingLine("internet", pings.internet))
         var hops: HopVerdict?
         if let gateway = pings.gateway, let internet = pings.internet {
             let verdict = HopDiagnosis.locate(gateway: gateway, internet: internet)
             hops = verdict
-            print("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: link.onWiFi))
+            say("    → " + HopDiagnosis.explanation(for: verdict, onWiFi: link.onWiFi))
         }
 
-        print("\nNew TCP connections (\(Self.attempts) each)")
+        say("\nNew TCP connections (\(Self.attempts) each)")
         let labels = ["this Mac"] + (gatewayPorts.isEmpty ? [] : ["gateway :53", "gateway :80"])
             + ["1.1.1.1", "8.8.8.8", "www.apple.com"]
-        for (label, summary) in zip(labels, [local] + gatewayPorts + internet) { print(tcpLine(label, summary)) }
+        for (label, summary) in zip(labels, [local] + gatewayPorts + internet) { say(tcpLine(label, summary)) }
         let connections = TCPAssessment.verdict(loopback: local, gatewayPorts: gatewayPorts, internet: internet)
-        print("    → " + TCPAssessment.explanation(for: connections))
+        say("    → " + TCPAssessment.explanation(for: connections))
 
-        reportTraffic(on: route.interface, from: countersBefore, to: countersAfter, seconds: elapsed)
-        print("    busiest programs, on all links together:")
-        for program in top { print("    \(format(Double(program.bytes) / 1e6)) MB  \(TerminalText.visible(program.name))") }
+        report.traffic = reportTraffic(on: route.interface, from: countersBefore, to: countersAfter, seconds: elapsed)
+        say("    busiest programs, on all links together:")
+        for program in top { say("    \(format(Double(program.bytes) / 1e6)) MB  \(TerminalText.visible(program.name))") }
 
         let answered = internet.reduce(0) { $0 + $1.answered }, attempts = internet.reduce(0) { $0 + $1.attempts }
-        return (LinkComparison.trouble(hops: hops, tcp: connections), [cell(pings.gateway), cell(pings.internet), "\(answered)/\(attempts) answered"])
+        let trouble = LinkComparison.trouble(hops: hops, tcp: connections)
+        report.gatewayPing = pings.gateway.map(QuickReport.Ping.init)
+        report.internetPing = pings.internet.map(QuickReport.Ping.init)
+        report.pingVerdict = hops.map { .init($0) }
+        report.connections = zip(labels, [local] + gatewayPorts + internet).map { .init(target: $0, $1) }
+        report.connectionVerdict = .init(connections)
+        report.trouble = trouble.map { .init($0) }
+        report.programs = top.map { .init(name: $0.name, megabytes: Double($0.bytes) / 1e6) }
+        return (trouble, [cell(pings.gateway), cell(pings.internet), "\(answered)/\(attempts) answered"])
     }
 
     private func cell(_ ping: PingStats?) -> String? {
         ping.map { ($0.roundTrip.map { format($0.avgMs) + " ms" } ?? "no reply") + ", loss \(format($0.lossPercent))%" }
     }
 
-    private func measureSpeed(_ link: Link, hardware: [LinkHardware]) throws -> NetworkQualityResult? {
-        print("\nSpeed (networkQuality, one direction at a time)")
+    private func measureSpeed(
+        _ link: Link, hardware: [LinkHardware], into report: inout QuickReport.Link
+    ) throws -> NetworkQualityResult? {
+        say("\nSpeed (networkQuality, one direction at a time)")
         // Read again: if the cable was pulled meanwhile, traffic may now be on a phone's hotspot.
         let now = try readIdentity(link.bound?.name, hardware: hardware, withName: false)
         guard let now, link.identity.sameRoute(as: now) else {
-            print("    → skipped: the network changed")
+            say("    → skipped: the network changed")
+            report.speed = .init(.skipped, reason: "the network changed")
             return nil
         }
         guard isMetered(now) == false else {
-            print("    → skipped: this link is metered, or macOS did not say")
+            say("    → skipped: this link is metered, or macOS did not say")
+            report.speed = .init(.skipped, reason: "this link is metered, or macOS did not say")
             return nil
         }
         let clock = ContinuousClock()
         let before = readByteCounters(interface: link.route.interface)
         let start = clock.now
         let output = try SpeedTest.run(using: ProcessRunner(), interface: link.bound?.name) { reason in
-            print("    \(reason); it stopped at once, trying once more")
+            say("    \(reason); it stopped at once, trying once more")
         }
         let elapsed = seconds(clock.now - start)
         let after = readByteCounters(interface: link.route.interface)
         let result = NetworkQualityResult.parse(output)
         if let result {
-            print("    \(format(result.downMbps)) Mbps down / \(format(result.upMbps)) Mbps up")
+            report.speed = .init(result)
+            say("    \(format(result.downMbps)) Mbps down / \(format(result.upMbps)) Mbps up")
             let rpm = { (value: Double?) in value.map { String(Int($0)) } ?? "n/a" }
-            print("    responsiveness \(rpm(result.downResponsivenessRPM)) down / \(rpm(result.upResponsivenessRPM)) up RPM, "
+            say("    responsiveness \(rpm(result.downResponsivenessRPM)) down / \(rpm(result.upResponsivenessRPM)) up RPM, "
                 + "idle latency \(result.idleLatencyMs.map(format) ?? "n/a") ms")
         } else {
-            print("    → no result: \(NetworkQualityResult.failureReason(output) ?? "unknown reason")")
+            let reason = NetworkQualityResult.failureReason(output) ?? "unknown reason"
+            report.speed = .init(.failed, reason: reason)
+            say("    → no result: \(reason)")
         }
-        reportTraffic(on: link.route.interface, from: before, to: after, seconds: elapsed)
+        _ = reportTraffic(on: link.route.interface, from: before, to: after, seconds: elapsed)
         return result
     }
 
-    private func confirmSameNetwork(before: NetworkIdentity, after: NetworkIdentity?) throws {
-        switch before.continuity(to: after) {
+    private func confirmSameNetwork(
+        before: NetworkIdentity, after: NetworkIdentity?
+    ) -> CurrentWiFiName.Continuity {
+        let continuity = before.continuity(to: after)
+        switch continuity {
         case .same:
-            print("\nStill on the same network at the end.")
+            say("\nStill on the same network at the end.")
         case .unknown:
-            print("\n⚠ The Wi-Fi name could not be read, so a switch to another Wi-Fi would go unnoticed.")
+            say("\n⚠ The Wi-Fi name could not be read, so a switch to another Wi-Fi would go unnoticed.")
         case .changed:
             let now = after.map(\.route.interface) ?? (interface == nil && !compare
                 ? "not connected" : "\(before.route.interface) is not connected")
-            print("\n⚠ The network changed during the test, now: \(now). Do not use these results; run again.")
-            throw ExitCode.failure
+            say("\n⚠ The network changed during the test, now: \(now). Do not use these results; run again.")
         }
+        return continuity
+    }
+
+    private func reportTraffic(
+        on interface: String, from before: ByteCounters?, to after: ByteCounters?, seconds: Double
+    ) -> QuickReport.Traffic? {
+        say("\nTraffic of this Mac on \(interface), \(format(seconds)) s")
+        guard let before, let after else {
+            say("    → could not read interface counters")
+            return nil
+        }
+        let received = Double(after.received &- before.received) / 1e6
+        let sent = Double(after.sent &- before.sent) / 1e6
+        say("    received \(format(received)) MB (\(after.receivedPackets &- before.receivedPackets) packets), "
+            + "sent \(format(sent)) MB (\(after.sentPackets &- before.sentPackets) packets)")
+        return .init(seconds: seconds, receivedMB: received, sentMB: sent)
     }
 
     private func readName(_ wifi: WiFiLink?) throws -> CurrentWiFiName.Reading {
@@ -335,18 +401,6 @@ private func tcpLine(_ label: String, _ summary: TCPSummary) -> String {
     } ?? "no answer"
     return "    \(label.padding(toLength: 13, withPad: " ", startingAt: 0))  "
         + "\(summary.answered)/\(summary.attempts) answered, \(latency)"
-}
-
-private func reportTraffic(on interface: String, from before: ByteCounters?, to after: ByteCounters?, seconds: Double) {
-    print("\nTraffic of this Mac on \(interface), \(format(seconds)) s")
-    guard let before, let after else {
-        print("    → could not read interface counters")
-        return
-    }
-    let received = after.received &- before.received
-    let sent = after.sent &- before.sent
-    print("    received \(format(Double(received) / 1e6)) MB (\(after.receivedPackets &- before.receivedPackets) packets), "
-        + "sent \(format(Double(sent) / 1e6)) MB (\(after.sentPackets &- before.sentPackets) packets)")
 }
 
 /// Runs blocking work off the cooperative thread pool.
