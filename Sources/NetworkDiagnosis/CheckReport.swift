@@ -22,6 +22,7 @@ public struct CheckReport: Encodable, Sendable {
     public var internetPing: QuickReport.Ping?
     /// Left out over a tunnel, where the gateway is not the local router.
     public var pingVerdict: QuickReport.Code<HopVerdict>?
+    /// Left out over a tunnel, which takes smaller packets by design.
     public var mtu: MTU?
     public var ipv6: IPv6?
 

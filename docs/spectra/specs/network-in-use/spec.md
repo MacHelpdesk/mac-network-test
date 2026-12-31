@@ -157,6 +157,6 @@ The gateway of a tunnel, usually a VPN, is its far end and not the local router.
 
 ##### Example: loss on both pings
 
-- **GIVEN** 20% loss to the gateway and to the internet, and connections to the internet that fail while the gateway answers
+- **GIVEN** 20% loss to the internet and to the gateway, or no gateway at all, and connections to the internet that fail while the gateway answers
 - **WHEN** they are judged with and without a tunnel
 - **THEN** without a tunnel the pings say `localCongestion` and the connections `pastGateway`; over a tunnel there is no ping verdict and no `trouble`, and the text says that the parts cannot be told apart

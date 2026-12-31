@@ -43,7 +43,7 @@ swift build -c release
 
 `check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
 
-`check --json` 改印一份 JSON：`kind` 是量到的那條連線的種類，`trafficBeforePings` 與 `trafficDuringPings` 的 `busy` 是這台 Mac 自己的流量算不算大，`pingVerdict` 是第 2 步的判讀（走 VPN 時沒有這一欄），`mtu.verdict` 是 `noBlackHole`、`blackHole`、`undetermined`，`ipv6.status` 是 `none`、`broken`、`working`。沒有量到的值不會出現。
+`check --json` 改印一份 JSON：`kind` 是量到的那條連線的種類，`trafficBeforePings` 與 `trafficDuringPings` 的 `busy` 是這台 Mac 自己的流量算不算大，`pingVerdict` 是第 2 步的判讀，`mtu.verdict` 是 `noBlackHole`、`blackHole`、`undetermined`，`ipv6.status` 是 `none`、`broken`、`working`。沒有量到的值不會出現；走 VPN 時沒有 `pingVerdict` 與 `mtu`，而 `gatewayPing`（以及 `quick` 裡名稱是 gateway 的連線）量到的是 VPN 的另一端，不是這裡的路由器。
 
 `throughput` 約 2–3 分鐘，跑步驟 3 與 4。它會塞滿線路，在快的網路上會用掉數百 MB，不要在計費的連線（例如手機熱點）上跑。測速期間不 ping，也不印測速伺服器的名稱（名稱帶有地區代碼）。
 
@@ -169,7 +169,7 @@ swift build -c release
 
 `check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
 
-`check --json` prints one JSON document instead. `kind` is the kind of the link that was measured; `busy` in `trafficBeforePings` and `trafficDuringPings` says whether this Mac's own traffic was heavy; `pingVerdict` is the reading of step 2 and is absent over a VPN; `mtu.verdict` is `noBlackHole`, `blackHole` or `undetermined`; `ipv6.status` is `none`, `broken` or `working`. A value that was not measured is absent.
+`check --json` prints one JSON document instead. `kind` is the kind of the link that was measured; `busy` in `trafficBeforePings` and `trafficDuringPings` says whether this Mac's own traffic was heavy; `pingVerdict` is the reading of step 2; `mtu.verdict` is `noBlackHole`, `blackHole` or `undetermined`; `ipv6.status` is `none`, `broken` or `working`. A value that was not measured is absent. Over a VPN `pingVerdict` and `mtu` are absent, and `gatewayPing` (like the gateway connections of `quick`) describes the far end of the VPN, not the local router.
 
 `throughput` takes two to three minutes and runs steps 3 and 4. It fills the connection and can use several hundred MB on a fast network, so avoid metered links such as a phone hotspot. It sends no pings while measuring and does not print the test server's name, which carries a region code.
 

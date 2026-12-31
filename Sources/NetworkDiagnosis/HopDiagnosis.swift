@@ -44,11 +44,13 @@ public enum HopDiagnosis {
     }
 
     /// One-line reading of step 2. `locate` takes the gateway for the first hop; behind a tunnel it is the
-    /// tunnel's far end, possibly farther away than the internet host, so no hop verdict is drawn there.
+    /// tunnel's far end, possibly farther away than the internet host, so no hop verdict is drawn there, nor is it needed.
+    /// nil when the pings it needs were not read.
     public static func reading(
-        gateway: PingStats, internet: PingStats, route: DefaultRoute, onWiFi: Bool
-    ) -> String {
-        if route.isTunnel {
+        gateway: PingStats?, internet: PingStats?, isTunnel: Bool, onWiFi: Bool
+    ) -> String? {
+        guard let internet else { return nil }
+        if isTunnel {
             let finding = internet.received == 0
                 ? "the internet host answers no pings, which the VPN or a network on the way may be blocking, "
                     + "so ping cannot judge the path"
@@ -56,7 +58,7 @@ public enum HopDiagnosis {
             return "traffic goes through a tunnel (usually a VPN), so the gateway here is the far end of the tunnel, "
                 + "not the local router: " + finding + "; to judge the local network, disconnect the VPN and rerun"
         }
-        return explanation(for: locate(gateway: gateway, internet: internet), onWiFi: onWiFi)
+        return gateway.map { explanation(for: locate(gateway: $0, internet: internet), onWiFi: onWiFi) }
     }
 
     /// One-line reading of a verdict. `onWiFi` keeps Wi-Fi advice off wired links.

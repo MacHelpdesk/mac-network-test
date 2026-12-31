@@ -21,8 +21,8 @@ struct Check: ParsableCommand {
     func run() throws {
         let startedAt = Date()
         say("mac-network-test \(Version.current) — quick check, about a minute")
-        guard let route = RouteParser.parseDefault(try runCommand("/sbin/route", ["-n", "get", "default"])) else {
-            throw CheckError(description: "no default route: this Mac is not connected to a network")
+        guard let route = LinkRoute.parse(try runCommand("/sbin/route", ProbeArguments.route(interface: nil))) else {
+            throw CheckError(description: "no route to the internet: this Mac is not connected to a network")
         }
         let wifi = readWiFiLink()
         let onWiFi = wifi?.interfaceName == route.interface
@@ -32,7 +32,7 @@ struct Check: ParsableCommand {
         var report = CheckReport(
             version: Version.current, startedAt: startedAt, interface: route.interface, kind: kind)
 
-        say("\nTraffic goes through \(route.interface) (\(onWiFi ? "Wi-Fi" : "wired or other")).")
+        say("\nTraffic goes through \(route.interface) (\(kind == .wiFi ? "Wi-Fi" : kind == .tunnel ? "a tunnel, usually a VPN" : "wired or other")).")
         if let wifi {
             reportWiFi(wifi, inUse: onWiFi)
             report.wiFiSignal = .init(
@@ -40,8 +40,8 @@ struct Check: ParsableCommand {
                 phyMode: wifi.phyMode, band: wifi.band)
         }
         report.trafficBeforePings = reportOwnTraffic(interface: route.interface, say: say)
-        try reportHops(route: route, onWiFi: onWiFi, into: &report)
-        report.mtu = .init(try reportMTU())
+        try reportHops(route: route, kind: kind, into: &report)
+        report.mtu = try reportMTU(overTunnel: kind == .tunnel).map { .init($0) }
         report.ipv6 = try reportIPv6()
         if json {
             print(try report.json())
@@ -58,29 +58,33 @@ struct Check: ParsableCommand {
     }
 
     private func reportWiFi(_ wifi: WiFiLink, inUse: Bool) {
-        say("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not carrying traffic)")")
+        say("\n[1] Wi-Fi link\(inUse ? "" : " (connected, not the default route)")")
         say("    \(wifi.rssiDBm) dBm, noise \(wifi.noiseDBm) dBm (SNR \(wifi.rssiDBm - wifi.noiseDBm) dB), "
             + "link rate \(Int(wifi.transmitRateMbps)) Mbps")
         say("    \(wifi.phyMode), channel \(wifi.channel) (\(wifi.band), \(wifi.width))")
         say("    → " + WiFiAssessment.advice(rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, inUse: inUse))
     }
 
-    private func reportHops(route: DefaultRoute, onWiFi: Bool, into report: inout CheckReport) throws {
+    private func reportHops(route: LinkRoute, kind: LinkKind, into report: inout CheckReport) throws {
         say("\n[2] Hop-by-hop ping (\(Self.pingCount) each, one after the other)")
         // Sample own traffic across the ping window too: syncing that starts mid-ping distorts it as much.
         let measured = try measuringOwnTraffic(on: route.interface) {
-            (try ping(route.gateway), try ping(Self.internetHost))
+            (try route.gateway.flatMap(ping), try ping(Self.internetHost))
         }
         let (gatewayStats, internetStats) = measured.result
         report.trafficDuringPings = measured.rates.map { .init(downMbps: $0.down, upMbps: $0.up) }
         report.gatewayPing = gatewayStats.map(QuickReport.Ping.init)
         report.internetPing = internetStats.map(QuickReport.Ping.init)
         report.pingVerdict = HopDiagnosis.verdict(
-            gateway: gatewayStats, internet: internetStats, isTunnel: route.isTunnel).map { .init($0) }
-        say(pingLine("gateway ", gatewayStats))
+            gateway: gatewayStats, internet: internetStats, isTunnel: kind == .tunnel).map { .init($0) }
+        say(route.gateway == nil
+            ? "    gateway   none: this link has no gateway address" : pingLine("gateway ", gatewayStats))
         say(pingLine("internet", internetStats) + "  (\(Self.internetHost))")
-        guard let gatewayStats, let internetStats else {
-            say("    → ping output not recognised")
+        guard let reading = HopDiagnosis.reading(
+            gateway: gatewayStats, internet: internetStats, isTunnel: kind == .tunnel, onWiFi: kind == .wiFi)
+        else {
+            say(route.gateway == nil
+                ? "    → without a gateway, ping cannot tell where trouble starts" : "    → ping output not recognised")
             return
         }
         if let caveat = TrafficRate.busyCaveat(
@@ -88,12 +92,16 @@ struct Check: ParsableCommand {
         ) {
             say("    ⚠ " + caveat)
         }
-        say("    → " + HopDiagnosis.reading(
-            gateway: gatewayStats, internet: internetStats, route: route, onWiFi: onWiFi))
+        say("    → " + reading)
     }
 
-    private func reportMTU() throws -> MTUVerdict {
+    /// nil over a tunnel: its own MTU is below 1500, so this Mac refuses the full-size probe and nothing vanishes.
+    private func reportMTU(overTunnel: Bool) throws -> MTUVerdict? {
         say("\n[5] Path MTU (don't-fragment pings to \(Self.internetHost))")
+        guard !overTunnel else {
+            say("    → not measured: a tunnel takes smaller packets by design; disconnect the VPN and rerun")
+            return nil
+        }
         let verdict = MTUAnalysis.verdict(try MTUAnalysis.search(probe: probe))
         switch verdict {
         case .noBlackHole:

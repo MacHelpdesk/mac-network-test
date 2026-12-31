@@ -8,6 +8,7 @@ struct LinkComparisonTests {
     ) -> LinkComparison.Link {
         LinkComparison.Link(
             title: "\(kind)", kind: kind, gateway: gateway, trouble: LinkComparison.trouble(hops: hops, tcp: tcp),
+            pingsBlocked: hops == .internetUnmeasurable,
             cells: ["1.0 ms, loss 0.0%", down.map { "\($0) Mbps" }])
     }
 
@@ -61,6 +62,14 @@ struct LinkComparisonTests {
             .contains("both links have trouble") == true)
         #expect(LinkComparison.conclusion([column(.wired, .healthy), column(.wiFi, .healthy)])?
             .contains("neither link has trouble") == true)
+    }
+
+    @Test func `Blocked pings are not called good pings`() {
+        let one = LinkComparison.conclusion([column(.wired, .internetUnmeasurable), column(.wiFi, .healthy)])
+        #expect(one?.contains("no pings came back on the wired link") == true)
+        #expect(one?.contains("neither link has trouble") == false)
+        let both = LinkComparison.conclusion([column(.wired, .internetUnmeasurable), column(.wiFi, .internetUnmeasurable)])
+        #expect(both?.contains("no pings came back on either") == true)
     }
 
     @Test func `No conclusion without one cable and one Wi-Fi that were both read`() {

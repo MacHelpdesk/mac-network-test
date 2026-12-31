@@ -207,6 +207,7 @@ struct Quick: AsyncParsableCommand {
         let comparison = LinkComparison.Link(
             title: "\(link.onWiFi ? "Wi-Fi" : "wired") \(link.route.interface)",
             kind: link.identity.kind, gateway: link.route.gateway, trouble: path.trouble,
+            pingsBlocked: report.pingVerdict?.value == .internetUnmeasurable,
             cells: path.cells + [
                 quality.map { format($0.downMbps) + " Mbps" },
                 quality.map { format($0.upMbps) + " Mbps" },
@@ -253,10 +254,9 @@ struct Quick: AsyncParsableCommand {
         say(pingLine("internet", pings.internet))
         let isTunnel = link.identity.kind == .tunnel
         let hops = HopDiagnosis.verdict(gateway: pings.gateway, internet: pings.internet, isTunnel: isTunnel)
-        if let gateway = pings.gateway, let internet = pings.internet {
-            say("    → " + HopDiagnosis.reading(
-                gateway: gateway, internet: internet,
-                route: DefaultRoute(gateway: route.gateway ?? "", interface: route.interface), onWiFi: link.onWiFi))
+        if let reading = HopDiagnosis.reading(
+            gateway: pings.gateway, internet: pings.internet, isTunnel: isTunnel, onWiFi: link.onWiFi) {
+            say("    → " + reading)
         }
 
         say("\nNew TCP connections (\(Self.attempts) each)")
