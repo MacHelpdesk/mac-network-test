@@ -8,6 +8,12 @@ public struct DefaultRoute: Equatable, Sendable {
         self.gateway = gateway
         self.interface = interface
     }
+
+    /// Whether the route leaves through a tunnel, usually a VPN. The gateway is then the tunnel's far end,
+    /// not the local router.
+    public var isTunnel: Bool {
+        ["utun", "ipsec", "ppp"].contains { interface.hasPrefix($0) }
+    }
 }
 
 public enum RouteParser {
