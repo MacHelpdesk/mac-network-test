@@ -15,10 +15,12 @@ func probeIPv6() throws -> IPv6Reading {
         "/usr/bin/curl",
         ["-s", "-o", "/dev/null", "-m", "5", "-w", "%{time_connect} %{remote_ip}", "https://[\(ipv6Target)]/"]
     )
+    // getaddrinfo has no time limit of its own: with DNS down it can block for tens of seconds.
+    let families = Deadline.run(seconds: 3) { resolvedFamilies(host: "one.one.one.one") }
     return IPv6Reading(
         hasGlobalAddress: hasGlobalIPv6Address(),
         connected: IPv6Assessment.connected(curlOutput: output),
-        resolver: IPv6Assessment.resolverOrder(resolvedFamilies(host: "one.one.one.one"))
+        resolver: IPv6Assessment.resolverOrder(families ?? [])
     )
 }
 
