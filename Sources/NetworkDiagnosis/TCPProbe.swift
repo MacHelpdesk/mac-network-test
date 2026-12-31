@@ -10,15 +10,20 @@ public enum TCPOutcome: Equatable, Sendable {
 }
 
 public enum TCPProbe {
+    static func parameters(interface: NWInterface?) -> NWParameters {
+        let parameters = NWParameters.tcp
+        parameters.requiredInterface = interface
+        return parameters
+    }
+
     /// Opens one TCP connection and closes it. The timeout covers name resolution too.
-    /// With `interface` the connection, and the name lookup for it, use that interface only.
+    /// With `interface` the connection uses that interface only.
     public static func connect(
         host: String, port: UInt16, timeout: Double, interface: NWInterface? = nil
     ) async -> TCPOutcome {
         guard let port = NWEndpoint.Port(rawValue: port) else { return .failed }
-        let parameters = NWParameters.tcp
-        parameters.requiredInterface = interface
-        let connection = NWConnection(host: NWEndpoint.Host(host), port: port, using: parameters)
+        let connection = NWConnection(
+            host: NWEndpoint.Host(host), port: port, using: parameters(interface: interface))
         let queue = DispatchQueue(label: "TCPProbe")
         let clock = ContinuousClock()
         let start = clock.now

@@ -18,9 +18,9 @@ public enum InterfacePath {
     }
 
     /// Whether macOS calls the link expensive or constrained, such as a phone on a USB cable. A UDP
-    /// connection bound to the interface shows the path; it sends nothing. True — the side that skips a
-    /// speed test — when the path cannot be read within `timeout` seconds.
-    public static func isMetered(_ interface: NWInterface, timeout: TimeInterval = 2) -> Bool {
+    /// connection bound to the interface shows the path; it sends nothing. nil when the path cannot be read
+    /// within `timeout` seconds.
+    public static func isMetered(_ interface: NWInterface, timeout: TimeInterval = 2) -> Bool? {
         let parameters = NWParameters.udp
         parameters.requiredInterface = interface
         // A documentation address (RFC 5737): nothing is there, and nothing is sent.
@@ -30,7 +30,7 @@ public enum InterfacePath {
                 if path.status == .satisfied { give(path.isExpensive || path.isConstrained) }
             }
             connection.start(queue: DispatchQueue(label: "InterfacePath.metered"))
-        } finish: { connection.cancel() } ?? true
+        } finish: { connection.cancel() }
     }
 
     /// Waits for the first value a handler gives; nil after `timeout` seconds.

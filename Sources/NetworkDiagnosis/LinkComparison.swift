@@ -4,13 +4,13 @@ public enum LinkComparison {
         public let title: String
         public let kind: LinkKind
         /// Compared only, never printed.
-        public let gateway: String
+        public let gateway: String?
         /// nil when it could not be judged.
         public let trouble: Trouble?
         /// One per row of the table; nil when it was not measured.
         public let cells: [String?]
 
-        public init(title: String, kind: LinkKind, gateway: String, trouble: Trouble?, cells: [String?]) {
+        public init(title: String, kind: LinkKind, gateway: String?, trouble: Trouble?, cells: [String?]) {
             self.title = title
             self.kind = kind
             self.gateway = gateway
@@ -23,18 +23,31 @@ public enum LinkComparison {
         case none
         case onLink
         case pastGateway
-        /// The gateway answers nothing, so the link and what lies past it cannot be told apart.
-        case unclear
+        /// The pings and connections do not show where it starts, or disagree about it.
+        case unplaced
     }
 
     /// Where a link's trouble starts, from its pings and its new connections: some networks answer pings
     /// and still drop connections. nil when the pings were not read, or when this Mac fails on its own.
     public static func trouble(hops: HopVerdict?, tcp: TCPVerdict) -> Trouble? {
         guard let hops, tcp != .thisMac else { return nil }
-        if hops == .localCongestion || tcp == .localLink { return .onLink }
-        if hops == .upstreamProblem || tcp == .pastGateway { return .pastGateway }
-        if hops == .gatewayUnmeasurable || tcp == .gatewayUnmeasurable { return .unclear }
-        return Trouble.none
+        let fromPings: Trouble = switch hops {
+        case .healthy, .gatewayDeprioritizesICMP: .none
+        case .localCongestion: .onLink
+        case .upstreamProblem: .pastGateway
+        case .gatewayUnmeasurable: .unplaced
+        }
+        let fromConnections: Trouble = switch tcp {
+        case .healthy, .thisMac: .none
+        case .localLink: .onLink
+        case .pastGateway: .pastGateway
+        case .gatewayUnmeasurable: .unplaced
+        }
+        switch (fromPings, fromConnections) {
+        case (let place, .none), (.none, let place): return place
+        case (let place, .unplaced), (.unplaced, let place): return place
+        case (let one, let other): return one == other ? one : .unplaced
+        }
     }
 
     /// nil unless there is exactly one wired link and one Wi-Fi and both could be judged.
@@ -43,13 +56,18 @@ public enum LinkComparison {
               let wired = links.first(where: { $0.kind == .wired }), let onWired = wired.trouble,
               let wiFi = links.first(where: { $0.kind == .wiFi }), let onWiFi = wiFi.trouble
         else { return nil }
+        let sameGateway = wired.gateway == wiFi.gateway
         let reading = switch (onWired, onWiFi) {
         case (.none, .none): "neither link has trouble with pings or new connections; what is left to compare is the speed"
         case (_, .none): only("the wired link", onWired)
         case (.none, _): only("the Wi-Fi", onWiFi)
+        case _ where !sameGateway:
+            "both links have trouble although they use different gateways: "
+                + "look at what they may still share, such as the line behind both gateways or this Mac"
         default: "both links have trouble: look first at what they share, such as the router or the line behind it"
         }
-        return wired.gateway == wiFi.gateway ? reading : reading
+        let bothInTrouble = onWired != .none && onWiFi != .none
+        return sameGateway || bothInTrouble ? reading : reading
             + ". The two use different gateways, so they may be different lines, and a difference may come from there"
     }
 
@@ -58,7 +76,7 @@ public enum LinkComparison {
         case .none: ""
         case .onLink: ", and it starts before its gateway"
         case .pastGateway: ", and it starts past its gateway"
-        case .unclear: "; its gateway does not answer, so whether the link or what lies past it is the cause is unknown"
+        case .unplaced: "; its pings and connections do not show where it starts"
         }
         return "only \(link) has trouble\(place). The links were measured one after the other: "
             + "run again to see whether it stays that way"

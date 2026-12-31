@@ -34,11 +34,11 @@ swift build -c release
 
 `scan` 幾秒鐘，不連上任何網路，列出附近每個 Wi-Fi 網路的訊號、雜訊、通道與頻段，由強到弱。它不讀、也不顯示網路名稱與 BSSID，不寫任何檔案（原因見〈比較網路〉）。
 
-`quick` 約半分鐘。先說量的是哪一個介面、哪一種：有線（附連線速率與雙工，例如 1000 Mbps 全雙工）、Wi-Fi（附名稱與訊號）、VPN 通道或其他。流量不走 Wi-Fi 時，連著的 Wi-Fi 另外列一行，註明不是這次量的。接著同時量閘道與外網的 ping（各 50 次）、對本機／閘道／外網的新 TCP 連線（各 20 次）、這個介面的流量與用量最多的程式。量完再確認一次介面、閘道與 Wi-Fi 名稱（量有線時不看名稱），換了網路就提醒這次結果不能用，結束碼 1。
+`quick` 約半分鐘。先說量的是哪一個介面、哪一種：有線（附連線速率與雙工，例如 1000 Mbps 全雙工）、Wi-Fi（附名稱與訊號）、VPN 通道或其他。流量不走 Wi-Fi 時，連著的 Wi-Fi 另外列一行，註明不是這次量的。接著同時量閘道與外網的 ping（各 50 次）、對本機／閘道／外網的新 TCP 連線（各 20 次）、這個介面的流量與用量最多的程式。量完再確認一次介面、閘道與 Wi-Fi 名稱（量有線時不看名稱），換了網路就提醒這次結果不能用，結束碼 1。走 VPN 時，底下連著的有線或 Wi-Fi 有變動也算換了網路。
 
-- `--interface en0`：改量指定的介面。閘道、ping、TCP 與測速都綁在那個介面上。不指定時由 macOS 決定，開著 VPN 就會走 VPN；指定實體介面會繞過 VPN。
+- `--interface en0`：改量指定的介面。閘道、ping、TCP 與測速都綁在那個介面上。不指定時由 macOS 決定，以實際連到 `1.1.1.1` 的那條為準；VPN 接管這條路時量到的就是 VPN。指定實體介面會繞過 VPN。
 - `--compare`：連著的有線與 Wi-Fi 依序各量一次，最後並排列出（步驟 7），約一分鐘。結論同時看 ping 與 TCP，並說明兩邊的閘道是不是不同。兩邊是先後量的，只有一邊有問題時再跑一次，確認不是剛好那一刻。
-- `--speed`：每個介面再單獨跑一次 `networkQuality -c -s`，多約半分鐘，在快的網路上每次用掉 1 GB 左右；計費的連線會跳過。
+- `--speed`：每個介面再單獨跑一次 `networkQuality -c -s`，多約半分鐘，在快的網路上每次用掉 1 GB 左右；計費的連線、macOS 沒說是不是計費，或中途換了網路時會跳過。
 
 **它會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
 
@@ -100,7 +100,7 @@ TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失
 
 - `MeteredWiFi.current` 本身在「手機熱點＋VPN」上回報計費（熱點那次是用同樣讀法的測試程式量的）。
 - `scan` 在沒有 Wi-Fi 介面的 Mac 上的錯誤訊息與結束碼。
-- `quick` 在這些情況的實跑：中途換網路、計費的連線跳過測速、流量走 VPN、macOS 把名稱遮掉、有線不是 1000 Mbps 全雙工。前後比對、介面種類、速率與雙工的讀法、遮掉的判斷只有單元測試。
+- `quick` 在這些情況的實跑：中途換網路、計費的連線跳過測速、流量走 VPN（包括只改部分路由的 VPN，與底下換線）、macOS 把名稱遮掉、有線不是 1000 Mbps 全雙工。前後比對、介面種類、速率與雙工的讀法、遮掉的判斷只有單元測試。
 - 授權過的 app 重新編譯後又被詢問一次，是簽章雜湊還是 app 路徑造成的。
 
 ### 隱私
@@ -140,11 +140,11 @@ swift build -c release
 
 `scan` takes a few seconds and joins nothing: it lists each nearby Wi-Fi network's signal, noise, channel and band, strongest first. It does not read or show network names or BSSIDs and writes no file (see Comparing networks for why).
 
-`quick` takes about half a minute. It first says which interface it measures and what kind it is: wired (with link speed and duplex, such as 1000 Mbps full duplex), Wi-Fi (with its name and signal), a VPN tunnel, or something else. When traffic does not use the Wi-Fi, a connected Wi-Fi gets a line of its own saying it is not what is measured. Then it measures side by side: pings to the gateway and the internet (50 each), new TCP connections to this Mac, the gateway and the internet (20 each), the traffic of that interface and the programs using most of it. At the end it checks the interface, the gateway and the Wi-Fi name again (no name for a wired link); if the network changed, it says not to use the results and exits 1.
+`quick` takes about half a minute. It first says which interface it measures and what kind it is: wired (with link speed and duplex, such as 1000 Mbps full duplex), Wi-Fi (with its name and signal), a VPN tunnel, or something else. When traffic does not use the Wi-Fi, a connected Wi-Fi gets a line of its own saying it is not what is measured. Then it measures side by side: pings to the gateway and the internet (50 each), new TCP connections to this Mac, the gateway and the internet (20 each), the traffic of that interface and the programs using most of it. At the end it checks the interface, the gateway and the Wi-Fi name again (no name for a wired link); if the network changed, it says not to use the results and exits 1. Through a VPN, a change among the wired and Wi-Fi links underneath counts too.
 
-- `--interface en0` measures that interface instead. The gateway, pings, TCP connections and speed test are all bound to it. Without it macOS picks the way, which is the VPN when one is on; naming a physical interface goes around the VPN.
+- `--interface en0` measures that interface instead. The gateway, pings, TCP connections and speed test are all bound to it. Without it macOS picks the way, and the link that really leads to `1.1.1.1` is the one reported, which is the VPN when it carries that traffic. Naming a physical interface goes around the VPN.
 - `--compare` measures each connected wired and Wi-Fi link in turn and prints them side by side (step 7), in about a minute. Its conclusion uses both pings and TCP connections and says when the two links have different gateways. They are measured one after the other, so when only one has trouble, run it again to see whether it was a passing moment.
-- `--speed` adds one `networkQuality -c -s` per link, run alone, for about half a minute more each; it can use around 1 GB per run on a fast network and is skipped on metered links.
+- `--speed` adds one `networkQuality -c -s` per link, run alone, for about half a minute more each; it can use around 1 GB per run on a fast network and is skipped on metered links, when macOS does not say, and when the network changed meanwhile.
 
 **It prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
 
@@ -206,7 +206,7 @@ Untested:
 
 - `MeteredWiFi.current` itself reporting metered on a phone hotspot behind a VPN (that reading was taken by a test program using the same path).
 - `scan`'s message and exit status on a Mac without a Wi-Fi interface.
-- `quick` run for real when the network changes midway, when a metered link skips the speed test, when traffic goes through a VPN, when macOS withholds the name, and on a wired link that is not 1000 Mbps full duplex. Noticing a change, telling kinds of link apart, reading speed and duplex, and recognising a withheld name have unit tests only.
+- `quick` run for real when the network changes midway, when a metered link skips the speed test, when traffic goes through a VPN (including one that changes only some routes, and a link changing under it), when macOS withholds the name, and on a wired link that is not 1000 Mbps full duplex. Noticing a change, telling kinds of link apart, reading speed and duplex, and recognising a withheld name have unit tests only.
 - Whether an authorized app is asked again after a rebuild because of its code hash or its path.
 
 ### Privacy

@@ -20,6 +20,15 @@ struct InterfacePathTests {
         #expect(InterfacePath.find(name)?.name == name)
     }
 
+    // spectra-scenario: network-in-use / Every measurement uses the chosen interface / TCP connections are bound
+    @Test(.enabled(if: interfaceInUse() != nil, "needs a network"))
+    func `TCP connections require the chosen interface`() throws {
+        let name = try #require(interfaceInUse())
+        let interface = try #require(InterfacePath.find(name))
+        #expect(TCPProbe.parameters(interface: interface).requiredInterface == interface)
+        #expect(TCPProbe.parameters(interface: nil).requiredInterface == nil)
+    }
+
     @Test func `An interface that does not exist is not found`() {
         #expect(InterfacePath.find("nosuch0", timeout: 0.5) == nil)
     }

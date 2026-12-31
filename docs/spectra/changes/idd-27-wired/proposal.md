@@ -15,7 +15,7 @@ With a cable plugged in and Wi-Fi on, traffic uses the cable, but `quick` puts t
 
 - Comparing several Wi-Fi networks or switching between them (#7, #19). `--compare` only uses links that are already connected, and changes no setting.
 - `check`, `throughput` and `scan` keep their output. Their choice between Wi-Fi and "wired or other" is #13.
-- Finding the link under a VPN tunnel (#15). `quick` only says that the figures describe the way through the tunnel.
+- Finding which link a VPN tunnel runs over (#15). `quick` notices when the connected links change under it, and says that the figures describe the way through the tunnel.
 - Binding when no interface was named: it would send the test past a VPN that other programs use.
 
 ## Capabilities

@@ -27,7 +27,7 @@
 
 ### Requirement: Every measurement uses the chosen interface
 
-With `--interface <name>`, `quick` SHALL take the gateway from that interface's own default route and SHALL bind pings, TCP connections and the speed test to that interface. Connections to this Mac itself SHALL NOT be bound. Without `--interface` nothing SHALL be bound, so that macOS picks the way as it does for other programs. When the named interface has no default route, `quick` SHALL stop with a non-zero exit and list the wired and Wi-Fi interfaces that are connected. Whether a speed test is skipped because the link is metered SHALL be decided for the link that is measured; when macOS does not answer in time, the link SHALL count as metered.
+With `--interface <name>`, `quick` SHALL take the gateway from that interface's own default route and SHALL bind pings, TCP connections and the speed test to that interface. Connections to this Mac itself SHALL NOT be bound. Without `--interface` nothing SHALL be bound, so that macOS picks the way as it does for other programs, and the measured link SHALL be the one macOS uses to reach the internet host that is pinged, which differs from the default route under some VPNs. When the named interface has no default route, `quick` SHALL stop with a non-zero exit and list the wired and Wi-Fi interfaces that are connected. Whether a speed test is skipped because the link is metered SHALL be decided for the link that is measured, just before the speed test. The speed test SHALL also be skipped when macOS does not say whether the link is metered, and when the link is no longer the one measured before. For a tunnel, the speed test SHALL run only when every connected wired and Wi-Fi link is unmetered.
 
 #### Scenario: Every measurement uses the chosen interface
 
@@ -44,7 +44,13 @@ With `--interface <name>`, `quick` SHALL take the gateway from that interface's 
 
 - **GIVEN** no interface
 - **WHEN** the same arguments are built
-- **THEN** none of them names an interface
+- **THEN** none of them names an interface, and the route is that of the internet host
+
+##### Example: TCP connections are bound
+
+- **GIVEN** the interface the Mac uses now
+- **WHEN** the parameters of a TCP connection are built for it
+- **THEN** they require that interface, and without an interface they require none
 
 ##### Example: the interface is found
 
@@ -54,7 +60,7 @@ With `--interface <name>`, `quick` SHALL take the gateway from that interface's 
 
 ### Requirement: A switch during the test is noticed
 
-At the end `quick` SHALL read the link again and compare it with the start. A different interface, a different gateway, a different kind or no route SHALL count as a changed network. For Wi-Fi and for a tunnel, a different Wi-Fi name SHALL also count as changed, and a name that could not be read SHALL be reported as a switch that would go unnoticed. For a wired link the Wi-Fi name SHALL NOT matter. On a changed network `quick` SHALL say that the results are not to be used and exit non-zero.
+At the end `quick` SHALL read the link again and compare it with the start. A different interface, a different gateway, a different kind or no route SHALL count as a changed network. For Wi-Fi and for a tunnel, a different Wi-Fi name SHALL also count as changed, and a name that could not be read SHALL be reported as a switch that would go unnoticed. For a tunnel, a change among the connected wired and Wi-Fi links SHALL count as changed, because a VPN can move to another link and keep its own interface. For a wired link the Wi-Fi name SHALL NOT matter. On a changed network `quick` SHALL say that the results are not to be used and exit non-zero.
 
 #### Scenario: A switch during the test is noticed
 
@@ -65,6 +71,12 @@ At the end `quick` SHALL read the link again and compare it with the start. A di
 
 - **GIVEN** a start on `en15` with gateway 192.0.2.1
 - **WHEN** the end is on `en0`, or on `en15` with gateway 198.51.100.1, or has no route
+- **THEN** the network has changed
+
+##### Example: the cable is pulled under a VPN
+
+- **GIVEN** a start on `utun4` while `en15` and `en0` are connected
+- **WHEN** the end is on `utun4` while only `en0` is connected
 - **THEN** the network has changed
 
 ##### Example: Wi-Fi changes while the cable is measured
@@ -81,7 +93,7 @@ At the end `quick` SHALL read the link again and compare it with the start. A di
 
 ### Requirement: Wired and Wi-Fi are compared side by side
 
-`quick --compare` SHALL measure each connected wired and Wi-Fi link in turn and print the results in one table. With fewer than two such links it SHALL stop with a non-zero exit. For exactly one wired link and one Wi-Fi that could both be judged, it SHALL add a conclusion from the pings and the new TCP connections of both: which link has trouble, and whether it starts before the gateway, past it, or cannot be placed. When only one link has trouble the conclusion SHALL say that the links were measured one after the other and suggest running again. When the two gateways differ it SHALL say so without printing them. `--compare` SHALL NOT change any setting, and SHALL be refused together with `--interface`.
+`quick --compare` SHALL measure each connected wired and Wi-Fi link in turn and print the results in one table. With fewer than two such links it SHALL stop with a non-zero exit. For exactly one wired link and one Wi-Fi that could both be judged, it SHALL add a conclusion from the pings and the new TCP connections of both: which link has trouble, and whether it starts before the gateway, past it, or cannot be placed. Trouble SHALL count as not placed when pings and connections place it differently, or when neither reached the gateway. When only one link has trouble the conclusion SHALL say that the links were measured one after the other and suggest running again. When the two gateways differ it SHALL say so without printing them. `--compare` SHALL NOT change any setting, and SHALL be refused together with `--interface`.
 
 #### Scenario: Wired and Wi-Fi side by side
 

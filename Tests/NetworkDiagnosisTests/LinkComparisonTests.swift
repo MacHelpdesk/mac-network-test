@@ -14,12 +14,21 @@ struct LinkComparisonTests {
     @Test func `Trouble is placed by pings and connections together`() {
         #expect(LinkComparison.trouble(hops: .healthy, tcp: .healthy) == LinkComparison.Trouble.none)
         #expect(LinkComparison.trouble(hops: .gatewayDeprioritizesICMP, tcp: .healthy) == LinkComparison.Trouble.none)
-        #expect(LinkComparison.trouble(hops: .localCongestion, tcp: .pastGateway) == .onLink)
+        #expect(LinkComparison.trouble(hops: .localCongestion, tcp: .localLink) == .onLink)
+        #expect(LinkComparison.trouble(hops: .localCongestion, tcp: .healthy) == .onLink)
         #expect(LinkComparison.trouble(hops: .healthy, tcp: .localLink) == .onLink)
         #expect(LinkComparison.trouble(hops: .healthy, tcp: .pastGateway) == .pastGateway)
         #expect(LinkComparison.trouble(hops: .upstreamProblem, tcp: .healthy) == .pastGateway)
-        #expect(LinkComparison.trouble(hops: .gatewayUnmeasurable, tcp: .healthy) == .unclear)
-        #expect(LinkComparison.trouble(hops: .healthy, tcp: .gatewayUnmeasurable) == .unclear)
+        // One of the two reached the gateway, so it places the trouble.
+        #expect(LinkComparison.trouble(hops: .upstreamProblem, tcp: .gatewayUnmeasurable) == .pastGateway)
+        #expect(LinkComparison.trouble(hops: .gatewayUnmeasurable, tcp: .pastGateway) == .pastGateway)
+    }
+
+    @Test func `Trouble that pings and connections do not place, or place differently, stays unplaced`() {
+        #expect(LinkComparison.trouble(hops: .gatewayUnmeasurable, tcp: .healthy) == .unplaced)
+        #expect(LinkComparison.trouble(hops: .healthy, tcp: .gatewayUnmeasurable) == .unplaced)
+        #expect(LinkComparison.trouble(hops: .upstreamProblem, tcp: .localLink) == .unplaced)
+        #expect(LinkComparison.trouble(hops: .localCongestion, tcp: .pastGateway) == .unplaced)
     }
 
     @Test func `A Mac that fails on its own, or unread pings, place nothing`() {
@@ -34,9 +43,9 @@ struct LinkComparisonTests {
         let pastWired = try #require(LinkComparison.conclusion([column(.wired, .upstreamProblem), column(.wiFi, .healthy)]))
         #expect(pastWired.contains("only the wired link has trouble, and it starts past its gateway"))
         #expect(!pastWired.contains("cable"))
-        let unclear = try #require(LinkComparison.conclusion([column(.wiFi, .gatewayUnmeasurable), column(.wired, .healthy)]))
-        #expect(unclear.contains("only the Wi-Fi has trouble; its gateway does not answer"))
-        for text in [onWiFi, pastWired, unclear] { #expect(text.contains("run again")) }
+        let unplaced = try #require(LinkComparison.conclusion([column(.wiFi, .gatewayUnmeasurable), column(.wired, .healthy)]))
+        #expect(unplaced.contains("only the Wi-Fi has trouble; its pings and connections do not show where it starts"))
+        for text in [onWiFi, pastWired, unplaced] { #expect(text.contains("run again")) }
     }
 
     // spectra-scenario: network-in-use / Wired and Wi-Fi side by side / both links or neither
@@ -62,6 +71,10 @@ struct LinkComparisonTests {
         #expect(text?.contains("198.51") == false)
         let same = LinkComparison.conclusion([column(.wired, .healthy), column(.wiFi, .localCongestion)])
         #expect(same?.contains("different gateways") == false)
+        let both = LinkComparison.conclusion(
+            [column(.wired, .localCongestion), column(.wiFi, .localCongestion, gateway: "198.51.100.1")])
+        #expect(both?.contains("different gateways") == true)
+        #expect(both?.contains("such as the router") == false)
     }
 
     @Test func `The table lines up and shows what was not measured`() {
