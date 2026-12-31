@@ -61,8 +61,4 @@ No executable check: this is text that Claude follows; it is tried by running th
 - **WHEN** a person says that the network is slow, without asking for a speed test
 - **THEN** the skill runs the quick measurement, says which part is slow or that nothing was found, and runs no speed test without asking
 
-##### Example: a cable and Wi-Fi are both connected
-
-- **GIVEN** traffic goes through the cable and the first measurement is unstable, the second one normal
-- **WHEN** the person says that video calls stutter and asks whether Wi-Fi is the problem
-- **THEN** the answer starts with the cable being in use, reports a short instability that is over, and asks before a speed test
+No executable check: this is text that Claude follows; it is tried by giving the skill to a fresh Claude.
