@@ -10,18 +10,24 @@ public struct QuickReport: Encodable, Sendable {
     public let command = "quick"
     public let version: String
     public let startedAt: Date
-    /// False when nothing was measured or the network changed: do not draw conclusions from it.
+    /// The interface that other programs' internet traffic takes now, whichever links were measured.
+    public let interfaceInUse: String?
+    /// False when nothing was measured, the network changed or a link disappeared: draw no conclusions from it.
     public let usable: Bool
     public let links: [Link]
     /// Only when a wired link and Wi-Fi were compared.
     public let conclusion: String?
 
-    public init(version: String, startedAt: Date, links: [Link], conclusion: String?) {
+    public init(
+        version: String, startedAt: Date, interfaceInUse: String?, links: [Link], conclusion: String?,
+        complete: Bool = true
+    ) {
         self.version = version
         self.startedAt = startedAt
+        self.interfaceInUse = interfaceInUse
         self.links = links
         self.conclusion = conclusion
-        usable = !links.isEmpty && !links.contains { $0.sameNetworkAtEnd?.value == .changed }
+        usable = complete && !links.isEmpty && !links.contains { $0.sameNetworkAtEnd?.value == .changed }
     }
 
     public func json() throws -> String {
@@ -74,6 +80,8 @@ public struct QuickReport: Encodable, Sendable {
         public let linkRateMbps: Int
         public let phyMode: String
         public let band: String
+        /// Strong enough for voice and video, by `WiFiAssessment`.
+        public let strong: Bool
 
         public init(rssiDBm: Int, noiseDBm: Int, linkRateMbps: Int, phyMode: String, band: String) {
             self.rssiDBm = rssiDBm
@@ -81,6 +89,7 @@ public struct QuickReport: Encodable, Sendable {
             self.linkRateMbps = linkRateMbps
             self.phyMode = phyMode
             self.band = band
+            strong = WiFiAssessment.isStrong(rssiDBm: rssiDBm, noiseDBm: noiseDBm)
         }
     }
 
@@ -123,11 +132,15 @@ public struct QuickReport: Encodable, Sendable {
         public let seconds: Double
         public let receivedMB: Double
         public let sentMB: Double
+        /// This Mac moved enough itself to disturb the measurement, by `TrafficRate`.
+        public let busy: Bool
 
         public init(seconds: Double, receivedMB: Double, sentMB: Double) {
             self.seconds = rounded(seconds)
             self.receivedMB = rounded(receivedMB)
             self.sentMB = rounded(sentMB)
+            busy = seconds > 0
+                && TrafficRate.isBusy(downMbps: receivedMB * 8 / seconds, upMbps: sentMB * 8 / seconds)
         }
     }
 
