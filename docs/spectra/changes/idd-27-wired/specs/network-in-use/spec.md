@@ -1,0 +1,128 @@
+## Purpose
+
+`quick` measures one link at a time and says which one, so that a result is never read as belonging to another network. It can measure a chosen interface, and compare a wired link with Wi-Fi when both are connected.
+
+## ADDED Requirements
+
+### Requirement: quick says which link it measures
+
+`quick` SHALL print, before any measurement, the interface it measures and its kind: wired, Wi-Fi, a tunnel, or something else. For a wired link it SHALL print the link speed and duplex that macOS reports, and say so when they cannot be read. For Wi-Fi it SHALL print the network's name and signal. When a Wi-Fi network is connected but is not what is measured, `quick` SHALL list it on a line of its own that says so. It SHALL NOT print a gateway address, a BSSID or an address of this Mac.
+
+#### Scenario: The report says which link was measured
+
+- **WHEN** traffic uses a wired link while Wi-Fi is connected
+- **THEN** the first line about the network names the wired interface with its speed and duplex, and the Wi-Fi is listed separately as not measured
+
+##### Example: each kind of link is told apart
+
+- **GIVEN** `en0` listed by macOS as Wi-Fi, `en15` listed as Ethernet, and `utun4`, `ipsec0` and `bridge0` listed as neither
+- **WHEN** their kinds are decided
+- **THEN** `en0` is Wi-Fi, `en15` is wired, `utun4` and `ipsec0` are tunnels, and `bridge0` is other
+
+##### Example: the speed of a wired link
+
+- **GIVEN** the active media `1000baseT` with `full-duplex`, `100baseTX` with `half-duplex`, `10GbaseT` with `full-duplex`, and `autoselect`
+- **WHEN** they are described
+- **THEN** the results are "1000 Mbps full duplex", "100 Mbps half duplex", "10000 Mbps full duplex", and nothing for `autoselect`
+
+### Requirement: Every measurement uses the chosen interface
+
+With `--interface <name>`, `quick` SHALL take the gateway from that interface's own default route and SHALL bind pings, TCP connections and the speed test to that interface. Connections to this Mac itself SHALL NOT be bound. Without `--interface` nothing SHALL be bound, so that macOS picks the way as it does for other programs. When the named interface has no default route, `quick` SHALL stop with a non-zero exit and list the wired and Wi-Fi interfaces that are connected. Whether a speed test is skipped because the link is metered SHALL be decided for the link that is measured; when macOS does not answer in time, the link SHALL count as metered.
+
+#### Scenario: Every measurement uses the chosen interface
+
+- **WHEN** `quick --interface en0` runs while other traffic uses another interface
+- **THEN** the route lookup, both pings, the connections to the gateway and the internet, and the speed test all use `en0`
+
+##### Example: a chosen interface reaches each command
+
+- **GIVEN** the interface `en0`
+- **WHEN** the arguments of `route`, `ping` and `networkQuality` are built
+- **THEN** they contain `-ifscope en0`, `-b en0` and `-I en0`
+
+##### Example: nothing chosen
+
+- **GIVEN** no interface
+- **WHEN** the same arguments are built
+- **THEN** none of them names an interface
+
+##### Example: the interface is found
+
+- **GIVEN** the interface the Mac uses now
+- **WHEN** it is looked up by name to bind TCP connections to it
+- **THEN** it is found, and a name that does not exist is not
+
+### Requirement: A switch during the test is noticed
+
+At the end `quick` SHALL read the link again and compare it with the start. A different interface, a different gateway, a different kind or no route SHALL count as a changed network. For Wi-Fi and for a tunnel, a different Wi-Fi name SHALL also count as changed, and a name that could not be read SHALL be reported as a switch that would go unnoticed. For a wired link the Wi-Fi name SHALL NOT matter. On a changed network `quick` SHALL say that the results are not to be used and exit non-zero.
+
+#### Scenario: A switch during the test is noticed
+
+- **WHEN** the link at the end differs from the link at the start
+- **THEN** `quick` says not to use the results and exits 1
+
+##### Example: unplugging the cable
+
+- **GIVEN** a start on `en15` with gateway 192.0.2.1
+- **WHEN** the end is on `en0`, or on `en15` with gateway 198.51.100.1, or has no route
+- **THEN** the network has changed
+
+##### Example: Wi-Fi changes while the cable is measured
+
+- **GIVEN** a start on a wired link while connected to Wi-Fi "A"
+- **WHEN** the end is on the same wired link and gateway while connected to Wi-Fi "B"
+- **THEN** it is the same network
+
+##### Example: another Wi-Fi with the same gateway address
+
+- **GIVEN** a start on Wi-Fi "A" with gateway 192.0.2.1
+- **WHEN** the end is on Wi-Fi "B" with gateway 192.0.2.1, or on a Wi-Fi whose name is withheld
+- **THEN** the network has changed, or it is unknown whether it has
+
+### Requirement: Wired and Wi-Fi are compared side by side
+
+`quick --compare` SHALL measure each connected wired and Wi-Fi link in turn and print the results in one table. With fewer than two such links it SHALL stop with a non-zero exit. For exactly one wired link and one Wi-Fi that could both be judged, it SHALL add a conclusion from the pings and the new TCP connections of both: which link has trouble, and whether it starts before the gateway, past it, or cannot be placed. When only one link has trouble the conclusion SHALL say that the links were measured one after the other and suggest running again. When the two gateways differ it SHALL say so without printing them. `--compare` SHALL NOT change any setting, and SHALL be refused together with `--interface`.
+
+#### Scenario: Wired and Wi-Fi side by side
+
+- **WHEN** `quick --compare` runs with a cable and Wi-Fi connected
+- **THEN** both are measured in turn and shown in one table, followed by a conclusion
+
+##### Example: only one link is in trouble
+
+- **GIVEN** a clean Wi-Fi and a wired link whose gateway is clean while its internet pings are not
+- **WHEN** they are compared
+- **THEN** the conclusion says that only the wired link has trouble, that it starts past its gateway, and to run again
+
+##### Example: both links or neither
+
+- **GIVEN** trouble on both links, or on neither
+- **WHEN** they are compared
+- **THEN** the conclusion says that both have trouble and to look at what they share, or that neither has
+
+##### Example: different gateways
+
+- **GIVEN** a wired link with gateway 192.0.2.1 and a Wi-Fi with gateway 198.51.100.1
+- **WHEN** they are compared
+- **THEN** the conclusion says that they use different gateways and contains neither address
+
+### Requirement: A speed test that stops at once is run again
+
+When `networkQuality` ends within five seconds without a result, `quick --speed` SHALL print the reason and run it once more. It SHALL NOT run it a third time.
+
+#### Scenario: networkQuality gives up
+
+- **WHEN** `networkQuality` ends within five seconds without a result
+- **THEN** it is run once more
+
+##### Example: it works the second time
+
+- **GIVEN** a first run that ends at once with `error_code` 1003 and a second run with a result
+- **WHEN** the speed test runs
+- **THEN** the second result is used and the reason of the first is reported
+
+##### Example: it gives up twice
+
+- **GIVEN** two runs that end at once with `error_code` 1003
+- **WHEN** the speed test runs
+- **THEN** `networkQuality` was run twice, and there is no result

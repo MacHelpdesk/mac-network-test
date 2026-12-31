@@ -51,7 +51,7 @@ public enum TCPAssessment {
         case .thisMac:
             "even connections inside this Mac fail: the Mac itself is overloaded or filtering, not the network"
         case .localLink:
-            "connections already fail at the gateway: the trouble is on the Wi-Fi or local network"
+            "connections already fail at the gateway: the trouble is on the local link or network"
         case .pastGateway:
             "the gateway answers but internet connections fail: the trouble is in the gateway's forwarding or past it"
         case .gatewayUnmeasurable:
