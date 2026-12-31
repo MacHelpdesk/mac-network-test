@@ -31,6 +31,13 @@ struct LinkComparisonTests {
         #expect(LinkComparison.trouble(hops: .localCongestion, tcp: .pastGateway) == .unplaced)
     }
 
+    @Test func `An internet host that answers no pings leaves the judgment to the connections`() {
+        #expect(LinkComparison.trouble(hops: .internetUnmeasurable, tcp: .healthy) == LinkComparison.Trouble.none)
+        #expect(LinkComparison.trouble(hops: .internetUnmeasurable, tcp: .localLink) == .onLink)
+        #expect(LinkComparison.trouble(hops: .internetUnmeasurable, tcp: .pastGateway) == .pastGateway)
+        #expect(LinkComparison.trouble(hops: .internetUnmeasurable, tcp: .gatewayUnmeasurable) == .unplaced)
+    }
+
     @Test func `A Mac that fails on its own, or unread pings, place nothing`() {
         #expect(LinkComparison.trouble(hops: .healthy, tcp: .thisMac) == nil)
         #expect(LinkComparison.trouble(hops: nil, tcp: .healthy) == nil)

@@ -32,7 +32,8 @@ public enum LinkComparison {
     public static func trouble(hops: HopVerdict?, tcp: TCPVerdict) -> Trouble? {
         guard let hops, tcp != .thisMac else { return nil }
         let fromPings: Trouble = switch hops {
-        case .healthy, .gatewayDeprioritizesICMP: .none
+        // Pings that the network blocks say nothing, so the connections decide.
+        case .healthy, .gatewayDeprioritizesICMP, .internetUnmeasurable: .none
         case .localCongestion: .onLink
         case .upstreamProblem: .pastGateway
         case .gatewayUnmeasurable: .unplaced
