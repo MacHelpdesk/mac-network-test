@@ -1,0 +1,38 @@
+name: Plugin
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # macOS, not Linux: the scripts must run under the system /bin/bash (3.2) and use macOS tools.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Syntax under /bin/bash
+        run: |
+          for f in plugin/scripts/*.sh Tests/*.sh scripts/*.sh; do /bin/bash -n "$f" || exit 1; done
+
+      - name: Tests of the scripts
+        run: |
+          for t in Tests/test_*.sh; do /bin/bash "$t" || exit 1; done
+
+      - name: Manifest is valid JSON
+        run: python3 -c "import json; json.load(open('plugin/.claude-plugin/plugin.json'))"
+
+      - name: No environment details in tracked files
+        run: /bin/bash scripts/check-privacy.sh
+
+      - name: Changes under plugin/ bump the version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: /bin/bash scripts/check-version-bump.sh "origin/$BASE_REF"

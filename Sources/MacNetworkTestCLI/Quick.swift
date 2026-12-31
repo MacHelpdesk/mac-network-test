@@ -11,7 +11,7 @@ struct Quick: AsyncParsableCommand {
             + "(about half a minute)."
     )
 
-    @Flag(help: "Also run networkQuality, alone, after the rest. Uses hundreds of MB; skipped on metered links.")
+    @Flag(help: "Also run networkQuality, alone, after the rest. Uses about 1 GB on a fast link; skipped on metered ones.")
     var speed = false
 
     @Option(help: "Measure this interface, such as en0, instead of the one macOS uses.")
@@ -38,6 +38,7 @@ struct Quick: AsyncParsableCommand {
         let hardware = readLinkHardware()
         var reports: [QuickReport.Link] = []
         var conclusion: String?
+        var complete = true
         if compare {
             let connected = try connectedLinks(hardware).map(\.interface)
             guard connected.count > 1 else {
@@ -48,6 +49,12 @@ struct Quick: AsyncParsableCommand {
             var links: [LinkComparison.Link] = []
             for name in connected {
                 say("\n──────── \(name)")
+                // It was connected a minute ago. What was measured before it went away is still worth showing.
+                guard try readRoute(name) != nil else {
+                    say("\n⚠ \(name) is no longer connected. Do not compare; run again.")
+                    complete = false
+                    break
+                }
                 let measured = try await measure(try readLink(name, hardware: hardware), hardware: hardware)
                 links.append(measured.comparison)
                 reports.append(measured.report)
@@ -64,7 +71,8 @@ struct Quick: AsyncParsableCommand {
             reports.append(try await measure(try readLink(interface, hardware: hardware), hardware: hardware).report)
         }
         let report = QuickReport(
-            version: Version.current, startedAt: startedAt, links: reports, conclusion: conclusion)
+            version: Version.current, startedAt: startedAt, interfaceInUse: (try? readRoute(nil))?.interface,
+            links: reports, conclusion: conclusion, complete: complete)
         if json { print(try report.json()) }
         if !report.usable { throw ExitCode.failure }
     }

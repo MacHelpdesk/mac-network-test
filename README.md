@@ -1,7 +1,7 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路，`quick` 先說量的是有線還是 Wi-Fi 再快速檢查，也能把兩者並排比較。
-> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, `scan` lists nearby Wi-Fi networks, and `quick` says whether it measures a wired link or Wi-Fi before a fast check, and can compare the two side by side.
+> 狀態：可以當 Claude Code plugin 安裝，也可以自己編譯。 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路，`quick` 先說量的是有線還是 Wi-Fi 再快速檢查，也能把兩者並排比較。
+> Status: install it as a Claude Code plugin or build it yourself; `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, `scan` lists nearby Wi-Fi networks, and `quick` says whether it measures a wired link or Wi-Fi before a fast check, and can compare the two side by side.
 
 ---
 
@@ -15,7 +15,18 @@
 
 這個工具屬於 [MacHelpdesk](https://github.com/MacHelpdesk/mac-helpdesk) 系列。
 
-### 使用方式
+### 在 Claude Code 裡使用
+
+```bash
+/plugin marketplace add MacHelpdesk/mac-helpdesk
+/plugin install mac-network-test@mac-helpdesk
+```
+
+裝好之後直接說「網路很慢」「測一下網速」「有線比較快嗎」，Claude 就會去量，並說明慢在哪一段。它只量測，不改任何設定。測網速每次約用掉 1 GB，所以你沒有說要測時，它會先問。
+
+第一次使用會從這個 repo 的 [Releases](https://github.com/MacHelpdesk/mac-network-test/releases) 下載量測程式，確認簽章與公證後放在 `~/.local/libexec/mac-network-test/`。不必裝 Swift。移除 plugin 之後，這個資料夾可以自己刪掉。
+
+### 自己編譯
 
 需要 macOS 14 以上與 Swift 6 工具鏈（Xcode 16 以上）。
 
@@ -44,7 +55,7 @@ swift build -c release
 
 - `--json`：改印一份 JSON 給別的程式讀，可以和上面的選項一起用。不含網路名稱、閘道位址與本機位址；含用量最多的程式名稱。
 
-JSON 的主要欄位：`usable` 是 `false` 時（例如中途換了網路，結束碼 1）不要採用；`links` 每條連線一筆，`kind` 是 `wired`、`wiFi`、`tunnel`、`other`；`trouble` 是 `none`、`onLink`（閘道之前）、`pastGateway`（閘道之後）、`unplaced`（分不清在哪），判斷不了時沒有這一欄；`speed.status` 是 `notAsked`、`measured`、`skipped`、`failed`。沒有量到的值不會出現，不會寫成 0。刪除或改名欄位時，`schema` 的數字會變。
+JSON 的主要欄位：`interfaceInUse` 是現在上網走的介面，用 `--compare` 時靠它分辨哪一條才是正在用的；`usable` 是 `false` 時（例如中途換了網路，結束碼 1）不要採用；`links` 每條連線一筆，`kind` 是 `wired`、`wiFi`、`tunnel`、`other`；`trouble` 是 `none`、`onLink`（閘道之前）、`pastGateway`（閘道之後）、`unplaced`（分不清在哪），判斷不了時沒有這一欄；`speed.status` 是 `notAsked`、`measured`、`skipped`、`failed`。沒有量到的值不會出現，不會寫成 0。刪除或改名欄位時，`schema` 的數字會變。
 
 **文字輸出會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
 
@@ -127,7 +138,18 @@ When a hotel, venue, or co-working network feels slow, this method answers three
 
 This tool is part of the [MacHelpdesk](https://github.com/MacHelpdesk/mac-helpdesk) series.
 
-### Usage
+### In Claude Code
+
+```bash
+/plugin marketplace add MacHelpdesk/mac-helpdesk
+/plugin install mac-network-test@mac-helpdesk
+```
+
+Then say that the network is slow, ask for a speed test, or ask whether the cable is faster. Claude measures and says which part is slow. It only measures and changes no setting; a speed test uses about 1 GB, so it asks first unless you asked for one.
+
+On first use it downloads the program from this repository's [Releases](https://github.com/MacHelpdesk/mac-network-test/releases), checks its signature and notarization, and keeps it in `~/.local/libexec/mac-network-test/`. No Swift toolchain is needed. After removing the plugin you can delete that folder.
+
+### Building it yourself
 
 Requires macOS 14 or later and a Swift 6 toolchain (Xcode 16 or later).
 
@@ -156,7 +178,7 @@ swift build -c release
 
 - `--json` prints one JSON document for other programs instead; it combines with the options above. It holds no network name, no gateway address and no address of this Mac, but it does hold the names of the programs using most traffic.
 
-Main fields of the JSON: do not use the results when `usable` is `false` (for example when the network changed; exit 1). `links` has one entry per link; `kind` is `wired`, `wiFi`, `tunnel` or `other`. `trouble` is `none`, `onLink` (before the gateway), `pastGateway` or `unplaced` (cannot be placed), and is absent when it could not be judged. `speed.status` is `notAsked`, `measured`, `skipped` or `failed`. A value that was not measured is absent, never 0. The number in `schema` changes when a field is removed or renamed.
+Main fields of the JSON: `interfaceInUse` is the interface that internet traffic takes now, which tells the link in use from the other one with `--compare`. Do not use the results when `usable` is `false` (for example when the network changed; exit 1). `links` has one entry per link; `kind` is `wired`, `wiFi`, `tunnel` or `other`. `trouble` is `none`, `onLink` (before the gateway), `pastGateway` or `unplaced` (cannot be placed), and is absent when it could not be judged. `speed.status` is `notAsked`, `measured`, `skipped` or `failed`. A value that was not measured is absent, never 0. The number in `schema` changes when a field is removed or renamed.
 
 **The text output prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
 

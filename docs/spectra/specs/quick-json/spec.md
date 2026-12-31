@@ -8,7 +8,7 @@
 
 ### Requirement: The output is one JSON document
 
-With `--json`, `quick` SHALL print exactly one JSON document to standard output and nothing else there. The document SHALL carry `schema`, `command`, `version`, `startedAt` (with its time zone), `usable` and `links`, one entry per measured link. Judgments SHALL be codes, not sentences, except for `conclusion`, which SHALL be present only when a wired link and Wi-Fi were compared. A value that was not measured SHALL be left out. Removing or renaming a field SHALL raise the number in `schema`. When nothing can be measured, `quick` SHALL print the reason to standard error, no document, and exit non-zero.
+With `--json`, `quick` SHALL print exactly one JSON document to standard output and nothing else there. The document SHALL carry `schema`, `command`, `version`, `startedAt` (with its time zone), `usable` and `links`, one entry per measured link, and `interfaceInUse`, the interface that internet traffic takes when the report is written, unless there is none. Where a threshold decides, the document SHALL carry the decision: `strong` for the Wi-Fi signal and `busy` for this Mac's own traffic. Judgments SHALL be codes, not sentences, except for `conclusion`, which SHALL be present only when a wired link and Wi-Fi were compared. A value that was not measured SHALL be left out. Removing or renaming a field SHALL raise the number in `schema`. When nothing can be measured, `quick` SHALL print the reason to standard error, no document, and exit non-zero.
 
 #### Scenario: The output is one JSON document
 
@@ -27,10 +27,16 @@ With `--json`, `quick` SHALL print exactly one JSON document to standard output 
 - **WHEN** the report is written as JSON
 - **THEN** the ping has `lossPercent` 100 and no `averageMs`, and the link has no `traffic`
 
+##### Example: thresholds are applied
+
+- **GIVEN** Wi-Fi at -67 dBm and at -68 dBm with noise at -95 dBm, and 17 MB of own traffic in 10 seconds
+- **WHEN** the report is written as JSON
+- **THEN** `strong` is true for the first and false for the second, and `busy` is true
+
 ---
 ### Requirement: Results that are not to be used are marked
 
-When the network changed during the test, `quick --json` SHALL still print the document, with `usable` false, and exit 1. With `--compare` it SHALL then stop before measuring the next link and give no conclusion. A Wi-Fi name that could not be read SHALL NOT make the document unusable; `sameNetworkAtEnd` says `unknown` then.
+When the network changed during the test, or a link to compare is no longer connected when its turn comes, `quick --json` SHALL still print the document, with `usable` false, and exit 1. With `--compare` it SHALL then stop before measuring the next link and give no conclusion. A Wi-Fi name that could not be read SHALL NOT make the document unusable; `sameNetworkAtEnd` says `unknown` then.
 
 #### Scenario: Results that are not to be used are marked
 
@@ -42,6 +48,12 @@ When the network changed during the test, `quick --json` SHALL still print the d
 - **GIVEN** two links, one of them `changed` at the end
 - **WHEN** the report is written as JSON
 - **THEN** `usable` is false; it is true when both are `same`, true when one is `unknown`, and false when no link was measured
+
+##### Example: a link that disappeared
+
+- **GIVEN** the first link measured and the second one gone
+- **WHEN** the report is written as JSON
+- **THEN** it holds the first link and `usable` is false
 
 ---
 ### Requirement: The output names no network

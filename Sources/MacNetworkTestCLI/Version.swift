@@ -5,7 +5,7 @@ struct Version: ParsableCommand {
         abstract: "Print version"
     )
 
-    static let current = "0.1.0"
+    static let current = "0.2.0"
 
     func run() {
         print("mac-network-test \(Version.current)")

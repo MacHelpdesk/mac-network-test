@@ -1,0 +1,14 @@
+# Changelog
+
+## 0.2.0
+
+第一個可以當 Claude Code plugin 安裝的版本。
+
+- 新增 plugin：skill `network-diagnose`。跟 Claude 說「網路很慢」「測一下網速」「有線比較快嗎」就會用到。第一次使用會下載已簽章、公證的量測程式，不必裝 Swift。
+- 新增 `quick`：先說量的是有線、Wi-Fi 還是 VPN，約半分鐘量完 ping、新的 TCP 連線與這台 Mac 的流量。`--interface` 指定介面，`--compare` 把有線與 Wi-Fi 並排，`--speed` 測網速，`--json` 輸出給其他程式讀。
+- 新增 `scan`：列出附近 Wi-Fi 的訊號，不連線、不顯示名稱。
+- `NetworkDiagnosis` 可以當函式庫引用。
+
+## 0.1.0
+
+`check` 與 `throughput`，自己編譯使用，沒有發布。
