@@ -1,7 +1,7 @@
 # Mac Network Test — Mac 網路瓶頸診斷
 
-> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4。
-> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, and `throughput` covers steps 3 and 4.
+> 狀態：v0.1 的 `check` 涵蓋步驟 1、2、5、6、8，`throughput` 涵蓋步驟 3、4，`scan` 列出附近的 Wi-Fi 網路。
+> Status: in v0.1, `check` covers steps 1, 2, 5, 6 and 8, `throughput` covers steps 3 and 4, and `scan` lists nearby Wi-Fi networks.
 
 ---
 
@@ -25,11 +25,14 @@ cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
 .build/release/mac-network-test throughput
+.build/release/mac-network-test scan
 ```
 
 `check` 約一分鐘（網路很差時探測重試會再久一點），依序跑步驟 1（Wi-Fi 連線）、6（本機背景流量）、2（分層 ping）、5（MTU）、8（IPv6），每一步印出量測值與判讀。輸出不含 SSID、BSSID、閘道 IP 與本機位址。
 
 `throughput` 約 2–3 分鐘，跑步驟 3 與 4。它會塞滿線路，在快的網路上會用掉數百 MB，不要在計費的連線（例如手機熱點）上跑。測速期間不 ping，也不印測速伺服器的名稱（名稱帶有地區代碼）。
+
+`scan` 幾秒鐘，不連上任何網路，列出附近每個 Wi-Fi 網路的訊號、雜訊、通道與頻段，由強到弱。它不讀、也不顯示網路名稱與 BSSID，不寫任何檔案（原因見〈比較網路〉）。
 
 ### 診斷步驟
 
@@ -62,6 +65,29 @@ swift build -c release
 - `curl -6 <主機名>` 成功不代表 IPv6 通：沒有 IPv6 連線時，系統可能把位址映射成 IPv4（`::ffff:a.b.c.d`），連線其實走 IPv4。要測 IPv6，連 IPv6 位址字面，並確認對方位址不是 IPv4-mapped。
 - IPv4 與 IPv6 可以走不同的介面（例如開著 VPN 時），只看 IPv4 預設路由那張介面，會漏看別張介面上的 IPv6。
 
+### 比較網路（給其他工具用的函式庫）
+
+`NetworkDiagnosis` 也是 library product，給切換 Wi-Fi 的工具（#7）呼叫，用來比較幾個網路哪個最順、哪個最快：
+
+- `NetworkProbe.measure`：量目前在用的網路一次，ping `1.1.1.1` 20 次（掉包）＋ `networkQuality -c` 一次（閒置延遲、responsiveness、上下行速度、走哪張介面）。計費網路只 ping。介面是 `utun…` 時標成經過 VPN 通道：量到的是 VPN，不是 Wi-Fi。
+- `MeteredWiFi.current`：讀限定 Wi-Fi 的路徑判斷是不是計費網路（手機熱點、低數據模式）；讀不到就當成計費。
+- `NetworkRanking`：「最順」（掉包超過 2% 的排最後，其餘依 responsiveness）與「最快」（依下載速度）兩個排名，分開列。
+
+這個 repo 不比較多個網路、不切換 Wi-Fi，也不處理網路名稱，這些在 #7 的工具裡。
+
+已實測（macOS 27.3，2026-12-06／07）：
+
+- 網路名稱：只有用 Developer ID 簽章、帶 `com.apple.security.personal-information.location` entitlement 的 `.app` 自己執行時，系統才會詢問並給出名稱。命令列執行檔（直接執行，或由已授權的 app 啟動）、沒有 entitlement 的 app，系統都不詢問、不登記，名稱一律讀不到。所以 `scan` 不顯示名稱。
+- 計費網路：手機熱點、流量走 VPN 時，預設路徑回報不是計費，限定 Wi-Fi 的路徑回報是計費；一般 Wi-Fi 的 Wi-Fi 路徑回報不是計費。
+- `NetworkProbe` 量一個網路：在經 VPN 的手機熱點上量到 50 秒。
+- `scan`：列出附近網路、結束碼 0、沒有寫檔。
+
+未驗證：
+
+- `MeteredWiFi.current` 本身在「手機熱點＋VPN」上回報計費（熱點那次是用同樣讀法的測試程式量的）。
+- `scan` 在沒有 Wi-Fi 介面的 Mac 上的錯誤訊息與結束碼。
+- 授權過的 app 重新編譯後又被詢問一次，是簽章雜湊還是 app 路徑造成的。
+
 ### 隱私
 
 診斷輸出會透露位置：BSSID 在公開的 Wi-Fi 資料庫裡查得到接近確切的地點，SSID、路由器名稱、閘道 IP、ISP 路由也能拼出使用者在哪裡。工具的輸出預設會遮掉這些欄位；分享結果前請再看一次。
@@ -90,11 +116,14 @@ cd mac-network-test
 swift build -c release
 .build/release/mac-network-test check
 .build/release/mac-network-test throughput
+.build/release/mac-network-test scan
 ```
 
 `check` takes about a minute (a little longer on a very lossy network, where probes are retried) and runs steps 1 (Wi-Fi link), 6 (this Mac's own traffic), 2 (hop-by-hop ping), 5 (MTU) and 8 (IPv6), printing each measurement with its reading. The output contains no SSID, BSSID, gateway IP or address of this Mac.
 
 `throughput` takes two to three minutes and runs steps 3 and 4. It fills the connection and can use several hundred MB on a fast network, so avoid metered links such as a phone hotspot. It sends no pings while measuring and does not print the test server's name, which carries a region code.
+
+`scan` takes a few seconds and joins nothing: it lists each nearby Wi-Fi network's signal, noise, channel and band, strongest first. It does not read or show network names or BSSIDs and writes no file (see Comparing networks for why).
 
 ### Steps
 
@@ -126,6 +155,29 @@ One measurement often cannot separate a per-device cap from a shared line conges
 - A gateway that answers no pings at all (usually blocking them, possibly losing them or failing) leaves the first hop unmeasured. If the internet hop is then lossy or slow, the cause could be anywhere from the local link to upstream; do not pin it on one of them.
 - `curl -6 <hostname>` succeeding does not mean IPv6 works: without IPv6 connectivity the system may map the address onto IPv4 (`::ffff:a.b.c.d`), and the connection actually uses IPv4. To test IPv6, connect to a literal IPv6 address and check that the peer address is not IPv4-mapped.
 - IPv4 and IPv6 can leave through different interfaces (for example with a VPN on); looking only at the IPv4 default route's interface misses IPv6 on another one.
+
+### Comparing networks (library)
+
+`NetworkDiagnosis` is also a library product, for the tool that switches Wi-Fi (#7) to compare which network is smoothest and which is fastest:
+
+- `NetworkProbe.measure` measures the network in use once: 20 pings to `1.1.1.1` (loss) and one `networkQuality -c` (idle latency, responsiveness, download and upload, and the interface used). A metered network gets pings only. A `utun…` interface is flagged as a VPN tunnel: the measurement describes the VPN, not the Wi-Fi.
+- `MeteredWiFi.current` reads the Wi-Fi-restricted path to tell whether the network is metered (phone hotspot, Low Data Mode); if it cannot be read, it counts as metered.
+- `NetworkRanking` gives two separate rankings: smoothest (networks losing more than 2% of pings last, the rest by responsiveness) and fastest (by download rate).
+
+This repository does not compare several networks, switch Wi-Fi, or handle network names; the tool from #7 does.
+
+Tested (macOS 27.3, 2026-12-06/07):
+
+- Network names: macOS asks for and grants them only to a `.app` signed with Developer ID and the `com.apple.security.personal-information.location` entitlement, running as its own process. A command-line executable (run directly, or launched by an authorized app) and an app without the entitlement are neither asked about nor listed, and never see names. So `scan` shows no names.
+- Metered networks: on a phone hotspot with a VPN carrying the traffic, the default path reports not metered and the Wi-Fi-restricted path reports metered; on an ordinary Wi-Fi network the Wi-Fi path reports not metered.
+- `NetworkProbe` took 50 seconds for one network, measured on a phone hotspot behind a VPN.
+- `scan` lists nearby networks, exits 0 and writes no file.
+
+Untested:
+
+- `MeteredWiFi.current` itself reporting metered on a phone hotspot behind a VPN (that reading was taken by a test program using the same path).
+- `scan`'s message and exit status on a Mac without a Wi-Fi interface.
+- Whether an authorized app is asked again after a rebuild because of its code hash or its path.
 
 ### Privacy
 
