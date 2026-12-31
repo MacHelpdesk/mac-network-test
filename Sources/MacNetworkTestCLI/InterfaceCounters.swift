@@ -3,9 +3,11 @@ import Darwin
 struct ByteCounters {
     let received: UInt32
     let sent: UInt32
+    let receivedPackets: UInt32
+    let sentPackets: UInt32
 }
 
-/// Reads the link-level byte counters of one interface via getifaddrs.
+/// Reads the link-level byte and packet counters of one interface via getifaddrs.
 /// The counters are 32-bit; TrafficRate.mbps handles a wrap between readings.
 func readByteCounters(interface: String) -> ByteCounters? {
     var head: UnsafeMutablePointer<ifaddrs>?
@@ -18,5 +20,8 @@ func readByteCounters(interface: String) -> ByteCounters? {
             && String(cString: entry.pointee.ifa_name) == interface
     }
     guard let data = link?.pointee.ifa_data?.assumingMemoryBound(to: if_data.self).pointee else { return nil }
-    return ByteCounters(received: data.ifi_ibytes, sent: data.ifi_obytes)
+    return ByteCounters(
+        received: data.ifi_ibytes, sent: data.ifi_obytes,
+        receivedPackets: data.ifi_ipackets, sentPackets: data.ifi_opackets
+    )
 }

@@ -96,7 +96,7 @@ struct Check: ParsableCommand {
     }
 }
 
-private func pingLine(_ label: String, _ stats: PingStats?) -> String {
+func pingLine(_ label: String, _ stats: PingStats?) -> String {
     guard let stats else { return "    \(label)  no result" }
     let latency = stats.roundTrip.map { "avg \(format($0.avgMs)) ms, max \(format($0.maxMs)) ms" } ?? "no replies"
     return "    \(label)  loss \(format(stats.lossPercent))%, \(latency)"
