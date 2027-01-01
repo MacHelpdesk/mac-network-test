@@ -68,3 +68,15 @@ No executable check: this is text that Claude follows; it is tried by running th
 - **THEN** the skill runs the quick measurement, says which part is slow or that nothing was found, and runs no speed test without asking
 
 No executable check: this is text that Claude follows; it is tried by giving the skill to a fresh Claude.
+
+---
+### Requirement: Distinguish negotiated rates from throughput
+
+The skill SHALL explain a known lower USB rate independently of ping and TCP trouble. It SHALL suggest checking the USB cable, port or hub and SHALL NOT infer a failed component, a past link rate or the cause of a throughput difference. Checking the negotiation SHALL NOT trigger a load test or bypass a VPN.
+
+#### Scenario: A lower USB rate with clean pings
+
+- **WHEN** `trouble` is `none` and `usb.slowerThanEthernet` is true
+- **THEN** the skill reports both negotiated rates and the USB ceiling, and only gives internet rates if `speed.status` is `measured`
+
+No executable check for the wording. Review with the examples in `docs/usb-link-acceptance.md`.

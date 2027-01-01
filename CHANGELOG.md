@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- `quick` 與 `quick --compare` 分列 Ethernet 連線速率、USB 協商速率和選用的網際網路吞吐量。USB 較慢時，提示檢查 USB 線、連接埠與集線器。
+- `quick --json` 保留 `wiredSpeed`，新增 `ethernetMbps` 與 `usb`。量測途中更換 USB 網卡或已知速率改變時，結果標為不可用。測速程式若回報另一個介面，不採用該筆吞吐量。
+- `network-diagnose` 會分開解讀兩段連線與測速結果，無須額外執行測速。
+
 ## 0.3.0
 
 - `check --json`：把 `check` 的量測值與判讀印成一份 JSON，給其他程式讀。

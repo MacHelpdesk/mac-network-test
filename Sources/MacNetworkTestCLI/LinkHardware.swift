@@ -9,7 +9,7 @@ struct LinkHardware {
     let displayName: String?
     let kind: LinkKind
     /// Speed and duplex of a cable that is plugged in.
-    let wiredSpeed: String?
+    let media: WiredLink.Media?
 }
 
 /// Reads every hardware interface. VPN tunnels are not in this list.
@@ -24,17 +24,17 @@ func readLinkHardware() -> [LinkHardware] {
             interface: name,
             displayName: SCNetworkInterfaceGetLocalizedDisplayName(interface) as String?,
             kind: kind,
-            wiredSpeed: kind == .wired ? readWiredSpeed(interface) : nil
+            media: kind == .wired ? readWiredMedia(interface) : nil
         )
     }
 }
 
-private func readWiredSpeed(_ interface: SCNetworkInterface) -> String? {
+private func readWiredMedia(_ interface: SCNetworkInterface) -> WiredLink.Media? {
     var active: Unmanaged<CFDictionary>?
     guard SCNetworkInterfaceCopyMediaOptions(interface, nil, &active, nil, false),
           let media = active?.takeRetainedValue() as? [String: Any],
           let subtype = media[kSCPropNetEthernetMediaSubType as String] as? String
     else { return nil }
-    return WiredLink.describe(
+    return WiredLink.Media(
         mediaSubtype: subtype, options: media[kSCPropNetEthernetMediaOptions as String] as? [String] ?? [])
 }

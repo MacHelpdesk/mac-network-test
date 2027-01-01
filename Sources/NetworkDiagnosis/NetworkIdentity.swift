@@ -33,6 +33,9 @@ public struct NetworkIdentity: Equatable, Sendable {
     /// For a tunnel, the wired and Wi-Fi links it may run over: a VPN can move to another one and keep its
     /// own interface.
     public let underlying: [LinkRoute]
+    /// A new adapter can reuse the same BSD name and gateway. Kept in memory only.
+    package var usbLink: USBLink?
+    package var ethernetMbps: Int?
 
     public init(route: LinkRoute, kind: LinkKind, wiFiName: CurrentWiFiName.Reading?, underlying: [LinkRoute] = []) {
         self.route = route
@@ -46,7 +49,20 @@ public struct NetworkIdentity: Equatable, Sendable {
 
     /// Whether `later` takes the same way, leaving the Wi-Fi name aside.
     public func sameRoute(as later: NetworkIdentity?) -> Bool {
-        later.map { $0.route == route && $0.kind == kind && $0.underlying == underlying } ?? false
+        guard let later, later.route == route, later.kind == kind, later.underlying == underlying else {
+            return false
+        }
+        guard kind == .wired else { return true }
+        if let ethernetMbps, let end = later.ethernetMbps, ethernetMbps != end { return false }
+        switch (usbLink, later.usbLink) {
+        case let (.device(first, before), .device(last, after)):
+            return first == last && (before == nil || after == nil || before == after)
+        case (.device, .notUSB), (.notUSB, .device):
+            return false
+        default:
+            // A missing reading alone does not establish that the network changed.
+            return true
+        }
     }
 
     /// Whether measurements taken between this reading and `later` belong to one network.
