@@ -59,6 +59,8 @@ swift build -c release
 
 JSON 的主要欄位：`interfaceInUse` 是現在上網走的介面，用 `--compare` 時靠它分辨哪一條才是正在用的；`usable` 是 `false` 時（例如中途換了網路，結束碼 1）不要採用；`links` 每條連線一筆，`kind` 是 `wired`、`wiFi`、`tunnel`、`other`；`trouble` 是 `none`、`onLink`（閘道之前）、`pastGateway`（閘道之後）、`unplaced`（分不清在哪），判斷不了時沒有這一欄；`speed.status` 是 `notAsked`、`measured`、`skipped`、`failed`。沒有量到的值不會出現，不會寫成 0。刪除或改名欄位時，`schema` 的數字會變。
 
+有線介面的 `wiredSpeed` 保留速率和雙工，`ethernetMbps` 是 Ethernet 的數值。USB 網卡另列 `usb.negotiatedMbps`。只有兩者都讀到，才有 `usb.slowerThanEthernet`。若為 `true`，檢查 USB 線、連接埠與集線器。`usb.status` 可為 `negotiated`、`unknownSpeed`（找到裝置但速率不明）、`unresolved`（無法確認對應）。已確認的非 USB 網卡及 VPN、Wi-Fi 不帶 `usb`。網際網路實測吞吐量只看 `speed.status` 為 `measured` 時的 `speed.downMbps` 與 `speed.upMbps`。查看連線速率不需要加 `--speed`。詳見[低流量真機驗收](docs/usb-link-acceptance.md)。
+
 **文字輸出會在終端機印出網路名稱、網路卡名稱與程式名稱**，不寫檔，貼給別人之前先拿掉。
 
 TCP 的判準：外網連線失敗超過 2% 算異常，再看從哪裡開始失敗——連本機自己都失敗 → 這台 Mac 太忙或有過濾；閘道也失敗 → 這條連線（Wi-Fi 或網路線）或本地網路；閘道正常 → 閘道的轉送或之後。路由器常有不回應的埠，所以閘道以回應最多的那個埠為準；測的埠全都不回應時，分不出是哪一段。
@@ -184,6 +186,8 @@ swift build -c release
 - `--json` prints one JSON document for other programs instead; it combines with the options above. It holds no network name, no gateway address and no address of this Mac, but it does hold the names of the programs using most traffic.
 
 Main fields of the JSON: `interfaceInUse` is the interface that internet traffic takes now, which tells the link in use from the other one with `--compare`. Do not use the results when `usable` is `false` (for example when the network changed; exit 1). `links` has one entry per link; `kind` is `wired`, `wiFi`, `tunnel` or `other`. `trouble` is `none`, `onLink` (before the gateway), `pastGateway` or `unplaced` (cannot be placed), and is absent when it could not be judged. `speed.status` is `notAsked`, `measured`, `skipped` or `failed`. A value that was not measured is absent, never 0. The number in `schema` changes when a field is removed or renamed.
+
+For wired interfaces, `wiredSpeed` retains speed and duplex and `ethernetMbps` gives the numeric Ethernet rate. USB adapters also report `usb.negotiatedMbps`. When both rates are known, `usb.slowerThanEthernet` indicates whether to check the USB cable, port or hub. The USB status is `negotiated`, `unknownSpeed` (device found, rate unavailable) or `unresolved` (mapping uncertain). Confirmed non-USB adapters, Wi-Fi and tunnels omit `usb`. Only `speed.status == "measured"` supplies measured internet throughput in `speed.downMbps` and `speed.upMbps`. Reading the two link rates does not require `--speed`. See [low-traffic verification](docs/usb-link-acceptance.md).
 
 **The text output prints the network's name, the adapter's name and program names in the terminal**; it writes no file, so remove them before sharing the output.
 

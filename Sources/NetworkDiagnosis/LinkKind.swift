@@ -20,12 +20,23 @@ public enum WiredLink {
     /// "1000 Mbps full duplex" from what macOS calls the active media, such as `1000baseT` with
     /// `full-duplex`. nil when the media type names no speed.
     public static func describe(mediaSubtype: String, options: [String]) -> String? {
-        guard let match = mediaSubtype.firstMatch(of: #/^(\d+(?:\.\d+)?)(G?)Base/#.ignoresCase()),
-              let number = Double(match.1)
-        else { return nil }
-        let speed = "\(Int((match.2.isEmpty ? number : number * 1000).rounded())) Mbps"
-        if options.contains("full-duplex") { return speed + " full duplex" }
-        if options.contains("half-duplex") { return speed + " half duplex" }
-        return speed
+        Media(mediaSubtype: mediaSubtype, options: options)?.description
+    }
+
+    /// One parse of the active media feeds both the numeric comparison and the legacy text.
+    package struct Media: Sendable, Equatable {
+        package let mbps: Int
+        package let description: String
+
+        package init?(mediaSubtype: String, options: [String]) {
+            guard let match = mediaSubtype.firstMatch(of: #/^(\d+(?:\.\d+)?)(G?)Base/#.ignoresCase()),
+                  let number = Double(match.1),
+                  let rate = Int(exactly: (match.2.isEmpty ? number : number * 1000).rounded()),
+                  rate > 0 else { return nil }
+            mbps = rate
+            let duplex = options.contains("full-duplex") ? " full duplex"
+                : options.contains("half-duplex") ? " half duplex" : ""
+            description = "\(rate) Mbps" + duplex
+        }
     }
 }

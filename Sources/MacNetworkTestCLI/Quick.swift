@@ -55,7 +55,7 @@ struct Quick: AsyncParsableCommand {
                     complete = false
                     break
                 }
-                let measured = try await measure(try readLink(name, hardware: hardware), hardware: hardware)
+                let measured = try await measure(try readLink(name, hardware: readLinkHardware()))
                 links.append(measured.comparison)
                 reports.append(measured.report)
                 if measured.report.sameNetworkAtEnd?.value == .changed { break }
@@ -63,12 +63,12 @@ struct Quick: AsyncParsableCommand {
             if links.count == connected.count, !reports.contains(where: { $0.sameNetworkAtEnd?.value == .changed }) {
                 conclusion = LinkComparison.conclusion(links)
                 say("\n──────── side by side")
-                let rows = speed ? Self.rows : Array(Self.rows.prefix(3))
+                let rows = Self.pathRows + (speed ? Self.speedRows : [])
                 for line in LinkComparison.table(rows: rows, links: links) { say("    " + line) }
                 if let conclusion { say("    → " + conclusion) }
             }
         } else {
-            reports.append(try await measure(try readLink(interface, hardware: hardware), hardware: hardware).report)
+            reports.append(try await measure(try readLink(interface, hardware: hardware)).report)
         }
         let report = QuickReport(
             version: Version.current, startedAt: startedAt, interfaceInUse: (try? readRoute(nil))?.interface,
@@ -132,11 +132,15 @@ struct Quick: AsyncParsableCommand {
         _ interface: String?, hardware: [LinkHardware], withName: Bool = true
     ) throws -> NetworkIdentity? {
         guard let route = try readRoute(interface) else { return nil }
-        let kind = hardware.first { $0.interface == route.interface }?.kind
+        let adapter = hardware.first { $0.interface == route.interface }
+        let kind = adapter?.kind
             ?? LinkKind(interface: route.interface, isWiFi: false, isEthernet: false)
-        return NetworkIdentity(
+        var identity = NetworkIdentity(
             route: route, kind: kind, wiFiName: withName ? try readName(readWiFiLink()) : nil,
             underlying: kind == .tunnel ? try connectedLinks(hardware) : [])
+        identity.ethernetMbps = adapter?.media?.mbps
+        identity.usbLink = readUSBLink(interface: route.interface, kind: kind)
+        return identity
     }
 
     /// nil when macOS did not say. A tunnel does not show what it runs over, so every link it may run over
@@ -156,7 +160,7 @@ struct Quick: AsyncParsableCommand {
         InterfacePath.find(interface).flatMap { InterfacePath.isMetered($0) }
     }
 
-    private func announce(_ link: Link) {
+    private func announce(_ link: Link, report: QuickReport.Link) {
         let interface = link.route.interface
         let metered = link.metered.map { $0 ? "metered" : "not metered" } ?? "metered or not is unknown"
         let name = link.identity.wiFiName.map(describe) ?? "no Wi-Fi"
@@ -168,8 +172,8 @@ struct Quick: AsyncParsableCommand {
                     + "\(wifi.phyMode), \(wifi.band)")
             }
         case .wired:
-            let speed = link.hardware?.wiredSpeed ?? "link speed not read"
-            say("\nNetwork: wired (\(interface)), \(speed), \(metered)")
+            say("\nNetwork: wired (\(interface)), \(report.wiredDescription), \(metered)")
+            if let advice = report.usb?.advice { say("    → " + advice) }
             if let adapter = link.hardware?.displayName { say("Adapter: \(TerminalText.visible(adapter))") }
         case .tunnel:
             say("\nNetwork: a tunnel, usually a VPN (\(interface)), \(metered)")
@@ -182,33 +186,36 @@ struct Quick: AsyncParsableCommand {
         }
     }
 
-    private static let rows = [
-        "ping gateway", "ping internet", "TCP internet", "download", "upload", "responsiveness", "idle latency",
-    ]
+    private static let pathRows = ["Ethernet", "USB", "ping gateway", "ping internet", "TCP internet"]
+    private static let speedRows = ["download", "upload", "responsiveness", "idle latency"]
 
-    private func measure(_ link: Link, hardware: [LinkHardware]) async throws
+    private func measure(_ link: Link) async throws
         -> (comparison: LinkComparison.Link, report: QuickReport.Link) {
-        announce(link)
         var report = QuickReport.Link(
             interface: link.route.interface, kind: link.identity.kind, metered: link.metered)
-        report.wiredSpeed = link.hardware?.wiredSpeed
+        report.recordWiredLink(media: link.hardware?.media, transport: link.identity.usbLink)
+        announce(link, report: report)
         if link.onWiFi, let wifi = readWiFiLink() {
             report.wiFiSignal = .init(
                 rssiDBm: wifi.rssiDBm, noiseDBm: wifi.noiseDBm, linkRateMbps: Int(wifi.transmitRateMbps),
                 phyMode: wifi.phyMode, band: wifi.band)
         }
         let path = try await measurePath(link, into: &report)
-        let quality = speed ? try measureSpeed(link, hardware: hardware, into: &report) : nil
-        report.sameNetworkAtEnd = .init(confirmSameNetwork(
-            before: link.identity,
-            after: try readIdentity(
-                link.bound?.name, hardware: hardware, withName: NetworkIdentity.dependsOnWiFi(link.identity.kind))))
+        let quality = speed ? try measureSpeed(link, into: &report) : nil
+        if !speed { say("\nInternet throughput not measured (no --speed requested).") }
+        // A change already observed before the load test invalidates the run,
+        // even if the original route comes back immediately afterwards.
+        if report.sameNetworkAtEnd == nil {
+            let end = try readIdentity(
+                link.bound?.name, hardware: readLinkHardware(), withName: NetworkIdentity.dependsOnWiFi(link.identity.kind))
+            report.sameNetworkAtEnd = .init(confirmSameNetwork(before: link.identity, after: end))
+        }
         let rpm = { (value: Double?) in value.map { String(Int($0)) } ?? "n/a" }
         let comparison = LinkComparison.Link(
             title: "\(link.onWiFi ? "Wi-Fi" : "wired") \(link.route.interface)",
             kind: link.identity.kind, gateway: link.route.gateway, trouble: path.trouble,
             pingsBlocked: report.pingVerdict?.value == .internetUnmeasurable,
-            cells: path.cells + [
+            cells: [report.wiredSpeed, report.usb?.description] + path.cells + [
                 quality.map { format($0.downMbps) + " Mbps" },
                 quality.map { format($0.upMbps) + " Mbps" },
                 quality.map { "\(rpm($0.downResponsivenessRPM)) / \(rpm($0.upResponsivenessRPM)) RPM" },
@@ -287,14 +294,13 @@ struct Quick: AsyncParsableCommand {
         ping.map { ($0.roundTrip.map { format($0.avgMs) + " ms" } ?? "no reply") + ", loss \(format($0.lossPercent))%" }
     }
 
-    private func measureSpeed(
-        _ link: Link, hardware: [LinkHardware], into report: inout QuickReport.Link
-    ) throws -> NetworkQualityResult? {
-        say("\nSpeed (networkQuality, one direction at a time)")
+    private func measureSpeed(_ link: Link, into report: inout QuickReport.Link) throws -> NetworkQualityResult? {
+        say("\nInternet throughput (networkQuality, one direction at a time)")
         // Read again: if the cable was pulled meanwhile, traffic may now be on a phone's hotspot.
-        let now = try readIdentity(link.bound?.name, hardware: hardware, withName: false)
+        let now = try readIdentity(link.bound?.name, hardware: readLinkHardware(), withName: false)
         guard let now, link.identity.sameRoute(as: now) else {
-            say("    → skipped: the network changed")
+            say("    → skipped: the network changed. Discard these results and run again.")
+            report.sameNetworkAtEnd = .init(.changed)
             report.speed = .init(.skipped, reason: "the network changed")
             return nil
         }
@@ -313,7 +319,11 @@ struct Quick: AsyncParsableCommand {
         let after = readByteCounters(interface: link.route.interface)
         let result = NetworkQualityResult.parse(output)
         if let result {
-            report.speed = .init(result)
+            report.recordThroughput(result)
+            if let reason = report.speed.reason {
+                say("    → no result: \(reason)")
+                return nil
+            }
             say("    \(format(result.downMbps)) Mbps down / \(format(result.upMbps)) Mbps up")
             let rpm = { (value: Double?) in value.map { String(Int($0)) } ?? "n/a" }
             say("    responsiveness \(rpm(result.downResponsivenessRPM)) down / \(rpm(result.upResponsivenessRPM)) up RPM, "

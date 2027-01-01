@@ -182,3 +182,25 @@ When the internet host answers no pings, new connections SHALL decide where trou
 - **GIVEN** a wired link without internet pings whose connections get through, and a Wi-Fi that is clean or in trouble
 - **WHEN** they are compared
 - **THEN** the conclusion says that no internet pings came back on the wired link, and does not say that neither link has trouble
+
+---
+### Requirement: USB on the selected wired interface
+
+For a wired link, `quick` SHALL use the exact measured BSD name and a unique IOService provider chain to the nearest USB device. It SHALL NOT borrow an upstream hub's speed or select a device by display name, product ID, advertised capability or throughput. It SHALL skip USB lookup for Wi-Fi, other interfaces and tunnels. A known change of USB device, USB rate or Ethernet rate on the same interface SHALL invalidate a measurement. A missing rate alone SHALL NOT establish a change.
+
+#### Scenario: USB on the selected wired interface
+
+- **WHEN** a USB adapter has a lower negotiated rate than the Ethernet media
+- **THEN** the report shows both and suggests checking the USB cable, port or hub without identifying a cause of measured throughput
+
+##### Example: two identical adapters
+
+- **GIVEN** `en15` at USB 480 Mbps and `en150` at USB 10000 Mbps with identical product names
+- **WHEN** the interfaces are measured in either order
+- **THEN** each gets its own rate regardless of enumeration order
+
+##### Example: missing device speed
+
+- **GIVEN** an adapter without `UsbLinkSpeed` under a hub with a known rate
+- **WHEN** the link is measured
+- **THEN** USB speed is unknown and no limitation is inferred

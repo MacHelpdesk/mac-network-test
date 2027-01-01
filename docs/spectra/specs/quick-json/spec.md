@@ -70,3 +70,25 @@ The document SHALL hold no Wi-Fi name, no BSSID, no gateway address and no addre
 - **GIVEN** a program name with a quote, a line break and a terminal control sequence
 - **WHEN** the report is written as JSON
 - **THEN** the document stays valid, the name reads back unchanged, and no control character is in the text
+
+---
+### Requirement: Independent rates
+
+Schema 1 SHALL retain `wiredSpeed`, add `ethernetMbps` for known Ethernet media and expose `usb.status` as `negotiated`, `unknownSpeed` or `unresolved` for a USB device or an uncertain wired path. Confirmed non-USB paths and non-wired links SHALL omit `usb`. USB identifiers SHALL NOT be encoded. `speed` SHALL remain the independent, opt-in internet measurement. A result explicitly naming another interface SHALL be marked failed and its rates discarded.
+
+#### Scenario: Independent rates
+
+- **WHEN** both negotiated rates are known
+- **THEN** `usb.slowerThanEthernet` is true exactly when `usb.negotiatedMbps < ethernetMbps`
+
+##### Example: slower USB
+
+- **GIVEN** Ethernet 1000 Mbps and USB 480 Mbps
+- **WHEN** running without a speed test
+- **THEN** the comparison is true, `speed.status` is `notAsked` and the ping/TCP verdicts are independent
+
+##### Example: incomplete readings
+
+- **GIVEN** a missing Ethernet or USB rate
+- **WHEN** the link is encoded
+- **THEN** the missing value and the comparison are absent, even when internet throughput was measured

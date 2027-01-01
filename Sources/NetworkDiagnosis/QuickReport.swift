@@ -38,6 +38,8 @@ public struct QuickReport: Encodable, Sendable {
         /// Left out when macOS did not say.
         public let metered: Bool?
         public var wiredSpeed: String?
+        public private(set) var ethernetMbps: Int?
+        public private(set) var usb: USB?
         public var wiFiSignal: WiFiSignal?
         public var gatewayPing: Ping?
         public var internetPing: Ping?
@@ -57,6 +59,71 @@ public struct QuickReport: Encodable, Sendable {
             self.interface = interface
             self.kind = Code(kind)
             self.metered = metered
+        }
+
+        package mutating func recordWiredLink(media: WiredLink.Media?, transport: USBLink?) {
+            guard kind.value == .wired else { return }
+            wiredSpeed = media?.description
+            ethernetMbps = media?.mbps
+            usb = transport.flatMap { USB($0, ethernetMbps: ethernetMbps) }
+        }
+
+        package var wiredDescription: String {
+            let ethernet = "Ethernet " + (wiredSpeed ?? "speed unknown")
+            return usb.map { ethernet + ", USB " + $0.description } ?? ethernet
+        }
+
+        /// A split VPN can route networkQuality differently from the ping target.
+        /// Never attach a result known to belong to another interface to this link.
+        package mutating func recordThroughput(_ result: NetworkQualityResult) {
+            if let measured = result.interfaceName, measured != interface {
+                speed = Speed(.failed, reason: "networkQuality used a different interface")
+            } else {
+                speed = Speed(result)
+            }
+        }
+    }
+
+    public struct USB: Encodable, Sendable {
+        public enum Status: String, Encodable, Sendable {
+            case negotiated, unknownSpeed, unresolved
+        }
+
+        public let status: Status
+        public let negotiatedMbps: Double?
+        /// A comparison of nominal link rates only. Omitted if either rate is unknown.
+        public let slowerThanEthernet: Bool?
+
+        fileprivate init?(_ transport: USBLink, ethernetMbps: Int?) {
+            switch transport {
+            case .notUSB:
+                return nil
+            case .unresolved:
+                status = .unresolved
+                negotiatedMbps = nil
+            case .device(_, let mbps):
+                status = mbps == nil ? .unknownSpeed : .negotiated
+                negotiatedMbps = mbps
+            }
+            if let negotiatedMbps, let ethernetMbps {
+                slowerThanEthernet = negotiatedMbps < Double(ethernetMbps)
+            } else {
+                slowerThanEthernet = nil
+            }
+        }
+
+        package var description: String {
+            guard let negotiatedMbps else {
+                return status == .unresolved ? "mapping unknown" : "negotiated speed unknown"
+            }
+            let rate = Int(exactly: negotiatedMbps).map { String($0) } ?? String(negotiatedMbps)
+            return "\(rate) Mbps negotiated"
+        }
+
+        package var advice: String? {
+            guard slowerThanEthernet == true else { return nil }
+            return "The USB link caps the adapter below the Ethernet rate. Check the USB cable, port or hub. "
+                + "These rates alone cannot explain a particular throughput result."
         }
     }
 
